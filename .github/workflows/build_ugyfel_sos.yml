@@ -12,12 +12,11 @@ jobs:
       - name: Forraskod letoltese
         uses: actions/checkout@v4
 
-      - name: Java 17 es Android SDK beallitasa
+      - name: Java 17 beallitasa
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
-      - uses: android-actions/setup-android@v3
 
       - name: Gradle 8.5 telepitese
         uses: gradle/actions/setup-gradle@v4
