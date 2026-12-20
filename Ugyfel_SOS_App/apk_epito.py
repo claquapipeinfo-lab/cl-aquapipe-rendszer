@@ -1,13 +1,21 @@
-import os, shutil, subprocess
+import os, subprocess
+from PIL import Image
 
-APP_URL = "https://cl-aquapipe-rendszer-tkkv2jtuxharesf9erejjj.streamlit.app/?embed=true&embed_options=show_padding"
+NS_ANDROID = "http://" + "schemas." + "android.com" + "/apk/res/android"
+APP_URL = "https://" + "cl-aquapipe-rendszer-tkkv2jtuxharesf9erejjj.streamlit.app" + "/?embed=true&embed_options=show_padding"
 
 os.makedirs("native_sos/app/src/main/java/hu/claquapipe/sos", exist_ok=True)
 os.makedirs("native_sos/app/src/main/res/values", exist_ok=True)
 os.makedirs("native_sos/app/src/main/res/mipmap-xxxhdpi", exist_ok=True)
 
+sdk_path = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or "/usr/local/lib/android/sdk"
+open("native_sos/local.properties", "w", encoding="utf-8").write(f"sdk.dir={sdk_path}\n")
+
 if os.path.exists("Ugyfel_SOS_App/logo.png"):
-    shutil.copy2("Ugyfel_SOS_App/logo.png", "native_sos/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
+    img = Image.open("Ugyfel_SOS_App/logo.png").convert("RGBA").resize((192, 192))
+    img.save("native_sos/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", "PNG")
+else:
+    Image.new("RGBA", (192, 192), (11, 37, 69, 255)).save("native_sos/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", "PNG")
 
 open("native_sos/settings.gradle", "w", encoding="utf-8").write("""pluginManagement {
     repositories { google(); mavenCentral(); gradlePluginPortal() }
@@ -55,8 +63,8 @@ open("native_sos/app/src/main/res/values/styles.xml", "w", encoding="utf-8").wri
 </resources>
 """)
 
-open("native_sos/app/src/main/AndroidManifest.xml", "w", encoding="utf-8").write("""<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://android.com">
+manifest_xml = f"""<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="{NS_ANDROID}">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
@@ -76,7 +84,8 @@ open("native_sos/app/src/main/AndroidManifest.xml", "w", encoding="utf-8").write
         </activity>
     </application>
 </manifest>
-""")
+"""
+open("native_sos/app/src/main/AndroidManifest.xml", "w", encoding="utf-8").write(manifest_xml)
 
 java_kod = """package hu.claquapipe.sos;
 
@@ -95,7 +104,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private static final int FILE_CHOOSER_CODE = 1001;
-    private static final String APP_URL = "https://cl-aquapipe-rendszer-tkkv2jtuxharesf9erejjj.streamlit.app/?embed=true&embed_options=show_padding";
+    private static final String APP_URL = "__URL__";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -160,4 +169,4 @@ public class MainActivity extends Activity {
 """.replace("__URL__", APP_URL)
 
 open("native_sos/app/src/main/java/hu/claquapipe/sos/MainActivity.java", "w", encoding="utf-8").write(java_kod)
-subprocess.run(["gradle", "assembleDebug", "--no-daemon", "--stacktrace"], cwd="native_sos", check=True)
+subprocess.run(["gradle", "assembleDebug", "--no-daemon"], cwd="native_sos", check=True)
