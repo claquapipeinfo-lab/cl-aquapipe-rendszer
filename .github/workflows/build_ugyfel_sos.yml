@@ -27,8 +27,16 @@ jobs:
           python -m py_compile Ugyfel_SOS_App/ugyfel_sos_app.py
 
       - name: Ugyfel SOS Indito EXE epitese
+        shell: pwsh
         run: |
-          python -c "open('Ugyfel_SOS_App/sos_indito.py','w',encoding='utf-8').write('import os, sys\nimport streamlit.web.cli as stcli\nif __name__==\"__main__\":\n    p=os.path.join(os.path.dirname(os.path.abspath(__file__)),\"ugyfel_sos_app.py\")\n    sys.argv=[\"streamlit\",\"run\",p,\"--global.developmentMode=false\"]\n    sys.exit(stcli.main())\n')"
+          @'
+          import os, sys
+          import streamlit.web.cli as stcli
+          if __name__ == "__main__":
+              p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ugyfel_sos_app.py")
+              sys.argv = ["streamlit", "run", p, "--global.developmentMode=false"]
+              sys.exit(stcli.main())
+          '@ | Set-Content -Path "Ugyfel_SOS_App/sos_indito.py" -Encoding UTF8
           pyinstaller --noconfirm --onefile --windowed --name "CL-AquaPipe_SOS_Ugyfel" --icon "logo.ico" Ugyfel_SOS_App/sos_indito.py
 
       - name: Telepito csomag feltoltese
