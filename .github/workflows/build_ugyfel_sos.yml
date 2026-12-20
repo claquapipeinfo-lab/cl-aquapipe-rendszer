@@ -1,4 +1,4 @@
-name: CL-AquaPipe Ugyfel SOS Nativ Telepito (Android APK + Windows EXE)
+name: CL-AquaPipe Ugyfel SOS Nativ Android APK
 
 on:
   push:
@@ -19,15 +19,24 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
 
-      - name: Nativ teljes kepernyos Android WebView alkalmazas generalasa
-        run: |
-          mkdir -p native_sos/app/src/main/java/hu/claquapipe/sos
-          mkdir -p native_sos/app/src/main/res/values
-          mkdir -p native_sos/app/src/main/res/mipmap-xxxhdpi
-          cp Ugyfel_SOS_App/logo.png native_sos/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png || true
+      - name: Gradle 8.5 telepitese
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
 
-          cat << 'EOF' > native_sos/settings.gradle
-          pluginManagement {
+      - name: Nativ Android WebView projekt generalasa es forditasa
+        run: |
+          python3 - << 'PYEOF'
+          import os, shutil
+
+          os.makedirs("native_sos/app/src/main/java/hu/claquapipe/sos", exist_ok=True)
+          os.makedirs("native_sos/app/src/main/res/values", exist_ok=True)
+          os.makedirs("native_sos/app/src/main/res/mipmap-xxxhdpi", exist_ok=True)
+
+          if os.path.exists("Ugyfel_SOS_App/logo.png"):
+              shutil.copy2("Ugyfel_SOS_App/logo.png", "native_sos/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png")
+
+          open("native_sos/settings.gradle", "w").write("""pluginManagement {
               repositories { google(); mavenCentral(); gradlePluginPortal() }
           }
           dependencyResolutionManagement {
@@ -36,16 +45,14 @@ jobs:
           }
           rootProject.name = "CL-AquaPipe SOS"
           include ':app'
-          EOF
+          """)
 
-          cat << 'EOF' > native_sos/build.gradle
-          plugins {
+          open("native_sos/build.gradle", "w").write("""plugins {
               id 'com.android.application' version '8.2.2' apply false
           }
-          EOF
+          """)
 
-          cat << 'EOF' > native_sos/app/build.gradle
-          plugins { id 'com.android.application' }
+          open("native_sos/app/build.gradle", "w").write("""plugins { id 'com.android.application' }
           android {
               namespace 'hu.claquapipe.sos'
               compileSdk 34
@@ -64,20 +71,18 @@ jobs:
                   targetCompatibility JavaVersion.VERSION_17
               }
           }
-          EOF
+          """)
 
-          cat << 'EOF' > native_sos/app/src/main/res/values/styles.xml
-          <resources>
+          open("native_sos/app/src/main/res/values/styles.xml", "w").write("""<resources>
               <style name="AppTheme" parent="android:Theme.DeviceDefault.NoActionBar">
                   <item name="android:windowBackground">#0B2545</item>
                   <item name="android:statusBarColor">#0B2545</item>
                   <item name="android:navigationBarColor">#0B2545</item>
               </style>
           </resources>
-          EOF
+          """)
 
-          cat << 'EOF' > native_sos/app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
+          open("native_sos/app/src/main/AndroidManifest.xml", "w").write("""<?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://android.com">
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -98,10 +103,9 @@ jobs:
                   </activity>
               </application>
           </manifest>
-          EOF
+          """)
 
-          cat << 'EOF' > native_sos/app/src/main/java/hu/claquapipe/sos/MainActivity.java
-          package hu.claquapipe.sos;
+          open("native_sos/app/src/main/java/hu/claquapipe/sos/MainActivity.java", "w").write("""package hu.claquapipe.sos;
 
           import android.app.Activity;
           import android.content.Intent;
@@ -180,11 +184,10 @@ jobs:
                   }
               }
           }
-          EOF
-
+          """)
+          PYEOF
           cd native_sos
-          gradle wrapper --gradle-version 8.5
-          ./gradlew assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon
 
       - name: Nativ Android APK feltoltese (Artifact)
         uses: actions/upload-artifact@v4
