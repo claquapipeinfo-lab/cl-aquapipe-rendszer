@@ -160,4 +160,4 @@ public class MainActivity extends Activity {
 """.replace("__URL__", APP_URL)
 
 open("native_sos/app/src/main/java/hu/claquapipe/sos/MainActivity.java", "w", encoding="utf-8").write(java_kod)
-subprocess.run(["gradle", "assembleDebug", "--no-daemon"], cwd="native_sos", check=True)
+subprocess.run(["gradle", "assembleDebug", "--no-daemon", "--stacktrace"], cwd="native_sos", check=True)
