@@ -24,7 +24,9 @@ jobs:
           gradle-version: '8.5'
 
       - name: Nativ Android APK epitese
-        run: python3 Ugyfel_SOS_App/apk_epito.py
+        run: |
+          pip install Pillow
+          python3 Ugyfel_SOS_App/apk_epito.py
 
       - name: Nativ Android APK feltoltese (Artifact)
         uses: actions/upload-artifact@v4
