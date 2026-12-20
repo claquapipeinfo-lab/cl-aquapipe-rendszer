@@ -1,0 +1,40 @@
+name: CL-AquaPipe Ugyfel SOS Telepito Epites
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Forraskod letoltese
+        uses: actions/checkout@v4
+
+      - name: Python beallitasa
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Fuggosegek telepitese
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Szintaxis ellenorzes
+        run: |
+          python -m py_compile Ugyfel_SOS_App/ugyfel_sos_app.py
+
+      - name: Ugyfel SOS Indito EXE epitese
+        run: |
+          python -c "open('Ugyfel_SOS_App/sos_indito.py','w',encoding='utf-8').write('import os, sys\nimport streamlit.web.cli as stcli\nif __name__==\"__main__\":\n    p=os.path.join(os.path.dirname(os.path.abspath(__file__)),\"ugyfel_sos_app.py\")\n    sys.argv=[\"streamlit\",\"run\",p,\"--global.developmentMode=false\"]\n    sys.exit(stcli.main())\n')"
+          pyinstaller --noconfirm --onefile --windowed --name "CL-AquaPipe_SOS_Ugyfel" --icon "logo.ico" Ugyfel_SOS_App/sos_indito.py
+
+      - name: Telepito csomag feltoltese
+        uses: actions/upload-artifact@v4
+        with:
+          name: CL-AquaPipe_Ugyfel_SOS_Telepito
+          path: |
+            dist/CL-AquaPipe_SOS_Ugyfel.exe
+            Ugyfel_SOS_App/
