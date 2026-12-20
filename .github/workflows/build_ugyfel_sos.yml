@@ -34,7 +34,7 @@ jobs:
             "appName": "CL-AquaPipe SOS",
             "webDir": "www",
             "server": {
-              "url": "https://SAJAT_UGYFEL_SOS_URL",
+              "https://cl-aquapipe-rendszer-tkkv2jtuxharesf9erejjj.streamlit.app/",
               "cleartext": true
             }
           }
