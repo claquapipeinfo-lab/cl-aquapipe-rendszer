@@ -28,17 +28,7 @@ jobs:
           cd android_sos_app
           npm init -y
           npm install @capacitor/core @capacitor/cli @capacitor/android
-          cat << 'EOF' > capacitor.config.json
-          {
-            "appId": "hu.claquapipe.sos",
-            "appName": "CL-AquaPipe SOS",
-            "webDir": "www",
-            "server": {
-              "https://cl-aquapipe-rendszer-tkkv2jtuxharesf9erejjj.streamlit.app/",
-              "cleartext": true
-            }
-          }
-          EOF
+          node -e "require('fs').writeFileSync('capacitor.config.json', JSON.stringify({appId:'hu.claquapipe.sos',appName:'CL-AquaPipe SOS',webDir:'www',server:{url:'https://SAJAT_UGYFEL_SOS_URL',cleartext:true}}, null, 2))"
           npx cap add android
           mkdir -p android/app/src/main/res/mipmap-xxxhdpi
           cp ../Ugyfel_SOS_App/logo.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png || true
