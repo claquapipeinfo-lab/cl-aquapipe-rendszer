@@ -1,0 +1,6 @@
+streamlit
+pandas
+reportlab
+pymupdf
+supabase
+pillow
