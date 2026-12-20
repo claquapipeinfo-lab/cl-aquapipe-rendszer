@@ -7,6 +7,9 @@ os.makedirs("native_sos/app/src/main/java/hu/claquapipe/sos", exist_ok=True)
 os.makedirs("native_sos/app/src/main/res/values", exist_ok=True)
 os.makedirs("native_sos/app/src/main/res/mipmap-xxxhdpi", exist_ok=True)
 
+sdk_path = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or "/usr/local/lib/android/sdk"
+open("native_sos/local.properties", "w", encoding="utf-8").write(f"sdk.dir={sdk_path}\n")
+
 if os.path.exists("Ugyfel_SOS_App/logo.png"):
     img = Image.open("Ugyfel_SOS_App/logo.png").convert("RGBA").resize((192, 192))
     img.save("native_sos/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png", "PNG")
@@ -164,4 +167,4 @@ public class MainActivity extends Activity {
 """.replace("__URL__", APP_URL)
 
 open("native_sos/app/src/main/java/hu/claquapipe/sos/MainActivity.java", "w", encoding="utf-8").write(java_kod)
-subprocess.run(["gradle", "assembleDebug", "--no-daemon", "--stacktrace"], cwd="native_sos", check=True)
+subprocess.run(["gradle", "assembleDebug", "--no-daemon"], cwd="native_sos", check=True)
