@@ -12,14 +12,14 @@ jobs:
       - name: Forraskod letoltese
         uses: actions/checkout@v4
 
-      - name: Node.js es Java 17 beallitasa
+      - name: Node.js es Java 21 beallitasa
         uses: actions/setup-node@v4
         with:
           node-version: '20'
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Capacitor Android projekt epitese
         run: |
@@ -27,15 +27,14 @@ jobs:
           echo "<h1>CL-AquaPipe SOS</h1>" > android_sos_app/www/index.html
           cd android_sos_app
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android
-          node -e "require('fs').writeFileSync('capacitor.config.json', JSON.stringify({appId:'hu.claquapipe.sos',appName:'CL-AquaPipe SOS',webDir:'www',server:{url:'https://SAJAT_UGYFEL_SOS_URL',cleartext:true}}, null, 2))"
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          node -e "require('fs').writeFileSync('capacitor.config.json', JSON.stringify({appId:'hu.claquapipe.sos',appName:'CL-AquaPipe SOS',webDir:'www',server:{url:'https://cl-aquapipe-rendszer-tkkv2jtuxharesf9erejjj.streamlit.app',cleartext:true}}, null, 2))"
           npx cap add android
           mkdir -p android/app/src/main/res/mipmap-xxxhdpi
           cp ../Ugyfel_SOS_App/logo.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png || true
-          cp ../Ugyfel_SOS_App/logo.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png || true
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
       - name: Android APK feltoltese (Artifact)
         uses: actions/upload-artifact@v4
@@ -77,4 +76,3 @@ jobs:
         with:
           name: CL-AquaPipe_SOS_Windows_EXE
           path: dist/CL-AquaPipe_SOS_Ugyfel.exe
-
