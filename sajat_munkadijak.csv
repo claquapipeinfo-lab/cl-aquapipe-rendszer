@@ -1,0 +1,41 @@
+﻿Kategoria;Megnevezes;Egyseg;Tol;Ig
+1. Alapdíjak és kiszállás;Kiszállás és felmérés (Tata 25 km-es körzetében, tervezett munkáknál);alkalom;0;0
+1. Alapdíjak és kiszállás;Kiszállási díj (Tata 25 km-es körzetén kívül +500 Ft/km);alkalom;10000;25000
+1. Alapdíjak és kiszállás;Helyszíni felmérés és tanácsadás (Tata 25 km-es körzetén kívül, fix);alkalom;12000;12000
+1. Alapdíjak és kiszállás;SOS Kiszállás és állapotfelmérés alapdíj (Tata és 25 km-en belül, fix);alkalom;22000;22000
+2. Előkészítő, bontási és földmunkák;Horonymarás tégla / Ytong falban;folyóméter;3500;6000
+2. Előkészítő, bontási és földmunkák;Horonymarás / vésés beton / panel falban;folyóméter;6500;11000
+2. Előkészítő, bontási és földmunkák;Aljzatbeton bontás csőnyomvonalnál (10-15 cm vastagságig);folyóméter;5500;11500
+2. Előkészítő, bontási és földmunkák;Aljzatbeton felületi bontás / vésés;m2;6000;12000
+2. Előkészítő, bontási és földmunkák;Kézi földmunka / árokásás csőtöréshez, csatornához (fagyhatárig);folyóméter;8000;15000
+2. Előkészítő, bontási és földmunkák;Földvisszatöltés és tömörítés;folyóméter;3500;6000
+3. Hálózatépítés, felújítás és korszerűsítés;Fő nyomóág / Gerincvezeték alapszerelési díj (víz/szennyvíz);folyóméter;4500;8000
+3. Hálózatépítés, felújítás és korszerűsítés;Kiállásonkénti szerelési díj (hideg-/melegvíz vagy lefolyó pont);kiállás;20000;45000
+3. Hálózatépítés, felújítás és korszerűsítés;Főcsap – Központi elzáró – Sarokszelep cseréje;db;12000;32000
+3. Hálózatépítés, felújítás és korszerűsítés;Kerti csap / Külső kifolyó kiépítése vagy cseréje;kiállás;18000;38000
+3. Hálózatépítés, felújítás és korszerűsítés;Szennyvíz- / Csatorna kiállás és gerinc kötése;pont;25000;55000
+4. Csőtörés javítás és vészelhárítás;Csőtörés bemérése és feltárása;alkalom;30000;50000
+4. Csőtörés javítás és vészelhárítás;Sérült csőszakasz kivágása, javítása, újrakötése;szakasz;35000;75000
+4. Csőtörés javítás és vészelhárítás;Nyomáspróba és szivárgásvizsgálat elvégzése;alkalom;15000;28000
+5. Duguláselhárítás és csatorna-karbantartás;Kád, mosdó, mosogató szifon duguláselhárítás;db;15000;20000
+5. Duguláselhárítás és csatorna-karbantartás;Lefolyó tisztítás, duguláselhárítás spirálos (kézi/gépi) + átmosás;db (ág);15000;30000
+5. Duguláselhárítás és csatorna-karbantartás;WC lefolyó és belső főlefolyó spirálos tisztítás / átmosás;alkalom;30000;45000
+5. Duguláselhárítás és csatorna-karbantartás;Kültéri főnyomóág / Akna felőli csatorna magasnyomású tisztítása;alkalom;35000;90000
+6. Szaniterek, csaptelepek és berendezések;Csaptelep cseréje / felszerelése;db;15000;25000
+6. Szaniterek, csaptelepek és berendezések;Csaptelep javítása, javítókészlettel, alkatrészek cseréje;db;8000;15000
+6. Szaniterek, csaptelepek és berendezések;Mosdó vagy mosogatókagyló cseréje, beépítése;db;18000;30000
+6. Szaniterek, csaptelepek és berendezések;Szifon cseréje vagy javítása (mosdó, mosogató);db;12000;20000
+6. Szaniterek, csaptelepek és berendezések;WC-kagyló cseréje (álló / fali);db;25000;40000
+6. Szaniterek, csaptelepek és berendezések;WC-tartály cseréje vagy szerelése;db;15000;25000
+6. Szaniterek, csaptelepek és berendezések;WC-tartály javítása, szervizelése (töltő-/ürítőszelep, tömítés);db;12000;20000
+6. Szaniterek, csaptelepek és berendezések;Geberit (beépített) WC-tartály gépészeti szerelése / javítása;db;25000;65000
+6. Szaniterek, csaptelepek és berendezések;Bojler / vízmelegítő telepítése-bekötése (villamos bekötés nélkül);db;25000;45000
+6. Szaniterek, csaptelepek és berendezések;Mosógép / Mosogatógép gépészeti bekötése;db;12000;20000
+6. Szaniterek, csaptelepek és berendezések;Szivattyúk telepítése ásott- és fúrt kútba;db;30000;50000
+6. Szaniterek, csaptelepek és berendezések;Házi vízmű telepítés (szakszerű bekötés, bármely típussal);db;30000;60000
+6. Szaniterek, csaptelepek és berendezések;Medencék gépészeti szerelvényezése (egyedi árajánlat alapján);db;50000;250000
+6. Szaniterek, csaptelepek és berendezések;Locsoló rendszerek kiépítése, javítása, cseréje (egyedi árajánlat alapján);rendszer;40000;250000
+7. Kiemelt szaniter beépítések;Standard fürdőkád beépítése / cseréje (szintezés, rögzítés, szigetelés);db;20000;50000
+7. Kiemelt szaniter beépítések;Egyedi, prémium fürdőkád / hidromasszázs / jacuzzi beépítése;db;120000;300000
+7. Kiemelt szaniter beépítések;Standard zuhanytálca (kabin nélküli) beépítés és szigetelés;db;20000;50000
+7. Kiemelt szaniter beépítések;Egyedi / Prémium zuhanykabin gépészeti összeállítása és szigetelése;db;120000;300000

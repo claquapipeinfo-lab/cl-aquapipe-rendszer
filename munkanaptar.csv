@@ -1,0 +1,7 @@
+﻿Datum;Idosav;Ugyfel;Helyszin;Feladat;Tipus;Statusz
+2026-12-03;08:00 – 12:00;Ügyfél;;;Tervezett szerelés;Ütemezve
+2026-12-03;08:00 – 12:00;Ügyfél;nan;nan;Tervezett szerelés;Ütemezve
+2026-12-03;08:00-09:00 -> 2026-12-03 16:00-17:00;Ügyfél;,;Tervezett munkák;Projektek;Ütemezve
+2026-12-04;08:00-09:00 -> 2026-12-04 16:00-17:00;Brutális Brutus;2289 Tata, Új út.  1;Duguláselhárítás, struktúrahiba javítása.;Projektek;Ütemezve
+2026-12-04;08:00-09:00 -> 2026-12-04 16:00-17:00;Ügyfél;,;Tervezett munkák;Projektek;Ütemezve
+2026-12-04;00:00-24:00;ZÁROLT NAP;-;Nem tervezhető nap (PC);Zárolás;🔴 ZÁROLT NAP

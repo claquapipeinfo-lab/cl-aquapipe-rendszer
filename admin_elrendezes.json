@@ -1,0 +1,98 @@
+{
+  "pc_oszlop": 4,
+  "mobil_oszlop": 2,
+  "csempek": [
+    {
+      "id": "uj_projekt",
+      "ikon": "📄",
+      "nev": "ÚJ PROJEKT / DOKUMENTUM",
+      "aktiv": true
+    },
+    {
+      "id": "sos_munka",
+      "ikon": "🚨",
+      "nev": "SOS HIBAELHÁRÍTÁS & KÁRMENTÉS",
+      "aktiv": true
+    },
+    {
+      "id": "uj_szerzodes",
+      "ikon": "📜",
+      "nev": "VÁLLALKOZÁSI SZERZŐDÉS",
+      "aktiv": true
+    },
+    {
+      "id": "mentett_dok",
+      "ikon": "📁",
+      "nev": "MENTETT DOKUMENTUMOK",
+      "aktiv": true
+    },
+    {
+      "id": "munkanaptar",
+      "ikon": "📅",
+      "nev": "MUNKANAPTÁR (0–24)",
+      "aktiv": true
+    },
+    {
+      "id": "torzsadatbazis",
+      "ikon": "🗄️",
+      "nev": "TÖRZSADATBÁZIS (ÜGYFELEK)",
+      "aktiv": true
+    },
+    {
+      "id": "raktar_anyag",
+      "ikon": "📦",
+      "nev": "RAKTÁR & ANYAGRENDELÉS",
+      "aktiv": true
+    },
+    {
+      "id": "uzenetkozpont",
+      "ikon": "✉️",
+      "nev": "E-MAIL & ÜZENETKÖZPONT",
+      "aktiv": true
+    },
+    {
+      "id": "vallalkozoi_profil",
+      "ikon": "🏢",
+      "nev": "VÁLLALKOZÓI PROFIL",
+      "aktiv": true
+    },
+    {
+      "id": "ai_diagnosztika",
+      "ikon": "🔍",
+      "nev": "AI HIBA- ÉS KÉPDIAGNOSZTIKA",
+      "aktiv": true
+    },
+    {
+      "id": "gyorsszerviz",
+      "ikon": "⚡",
+      "nev": "GYORSSZERVIZ & DÍJKALKULÁTOR",
+      "aktiv": true
+    },
+    {
+      "id": "analitika",
+      "ikon": "📊",
+      "nev": "ÜZLETI ANALITIKA & ÁRRÉS",
+      "aktiv": true
+    },
+    {
+      "id": "utvonaltervezo",
+      "ikon": "🗺️",
+      "nev": "ÚTVONALTERVEZÉS & KM-KALKULÁTOR",
+      "aktiv": true
+    },
+    {
+      "id": "garancia_figyelo",
+      "ikon": "🛡️",
+      "nev": "GARANCIA & KARBANTARTÁS",
+      "aktiv": true
+    },
+    {
+      "id": "szamlazo_export",
+      "ikon": "🧾",
+      "nev": "SZÁMLÁZÓ & NAV ELŐKÉSZÍTŐ",
+      "aktiv": true
+    }
+  ],
+  "pin_aktiv": true,
+  "admin_pin": "199009"
+}

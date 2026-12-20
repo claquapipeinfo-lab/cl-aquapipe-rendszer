@@ -1,0 +1,34 @@
+[
+  {
+    "id": "r1",
+    "nev": "1/2 colos Sarokszelep (króm, szűrős)",
+    "egyseg": "db",
+    "keszlet": 8,
+    "min_keszlet": 4,
+    "beszerzesi_ar": 2400
+  },
+  {
+    "id": "r2",
+    "nev": "3/8 - 3/8 colos Flexibilis bekötőcső 50 cm",
+    "egyseg": "db",
+    "keszlet": 10,
+    "min_keszlet": 5,
+    "beszerzesi_ar": 1650
+  },
+  {
+    "id": "r3",
+    "nev": "5 rétegű ötrétegű cső 20x2 mm",
+    "egyseg": "fm",
+    "keszlet": 45,
+    "min_keszlet": 20,
+    "beszerzesi_ar": 580
+  },
+  {
+    "id": "r4",
+    "nev": "TH Press T-idom 20x20x20",
+    "egyseg": "db",
+    "keszlet": 12,
+    "min_keszlet": 6,
+    "beszerzesi_ar": 1950
+  }
+]

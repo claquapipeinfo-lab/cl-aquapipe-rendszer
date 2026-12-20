@@ -1,0 +1,6 @@
+    sz_adat = profil.get("szakmak", {})
+    if isinstance(sz_adat, list):
+        ...
+    elif isinstance(sz_adat, dict):
+        for foszakma, alszakmak in sz_adat.items():
+            ...

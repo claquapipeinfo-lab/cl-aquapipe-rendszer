@@ -1,0 +1,72 @@
+[
+  {
+    "sorszam": "SOS-2026-0001",
+    "kategoria": "SOS",
+    "dok_tipus": "SOS Hibaelhárítási Munkalap",
+    "datum": "2026.12.19.",
+    "statusz": "AKTÍV",
+    "javito_forras": "",
+    "ugyfel": {
+      "nev": "Erdős István",
+      "irsz": "2836",
+      "varos": "Baj",
+      "utca": "Tóvárosi út 13. 3/13",
+      "tel": "+36 30 217 2775",
+      "email": "",
+      "adoszam": ""
+    },
+    "vegosszeg": 50000,
+    "profil_pillanatkep": {
+      "beallitva": true,
+      "cegnev": "Szabó László",
+      "adoszam": "92285398-1-31",
+      "evny": "62679192",
+      "cim": "2545 Dunaalmás, Hunyadi u. 29.",
+      "telefon": "+36306575044",
+      "email": "claquapipe.info@gmail.com",
+      "bankszamla": "HU11 1041 0400 0000 0100 4539 2745",
+      "afa": "Alanyi adómentes (AAM)",
+      "szakmak": [
+        "Vízvezeték-szerelés és javítás",
+        "Duguláselhárítás és csatornatisztítás",
+        "Csőtörés-bemérés és elhárítás",
+        "Szaniter- és csaptelep-szerelés",
+        "0–24 órás sürgősségi gyorsszerviz"
+      ],
+      "utolso_modositas": "2026.12.07. 23:45"
+    },
+    "dokumentumok": [
+      {
+        "cim": "SOS Hibaelhárítási Munkalap",
+        "fajlnev": "SOS-2026-0001_SOS_Munkalap.pdf",
+        "utvonal": "csomagok/SOS-2026-0001/SOS-2026-0001_SOS_Munkalap.pdf",
+        "datum": "2026.12.19."
+      },
+      {
+        "cim": "SOS Fotódokumentáció (PDF)",
+        "fajlnev": "SOS-2026-0001_SOS_Fotodokumentacio.pdf",
+        "utvonal": "csomagok/SOS-2026-0001/SOS-2026-0001_SOS_Fotodokumentacio.pdf",
+        "datum": "2026.12.19."
+      },
+      {
+        "cim": "✅ Utána fotók melléklet (PDF)",
+        "fajlnev": "SOS-2026-0001_utana_fotodokumentacio_0859.pdf",
+        "utvonal": "csomagok/SOS-2026-0001/SOS-2026-0001_utana_fotodokumentacio_0859.pdf",
+        "datum": "2026.12.20."
+      }
+    ],
+    "fotok_elotte": [
+      {
+        "nev": "SOS_karhelyszin_1",
+        "utvonal": "csomagok/SOS-2026-0001/elotte/1_SOS_karhelyszin_1.jpg"
+      }
+    ],
+    "fotok_kozben": [],
+    "fotok_utana": [
+      {
+        "nev": "Foto_1",
+        "utvonal": "csomagok/SOS-2026-0001/utana/1_Foto_1.jpg"
+      }
+    ]
+  }
+]
