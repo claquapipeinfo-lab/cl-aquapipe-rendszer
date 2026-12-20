@@ -1,0 +1,16 @@
+{
+  "name": "CL-AquaPipe SOS Gyorsszerviz",
+  "short_name": "AquaPipe SOS",
+  "description": "0-24 SOS Vízszerelés és Duguláselhárítás",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B2545",
+  "theme_color": "#0B2545",
+  "icons": [
+    {
+      "src": "pwa_ikon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
