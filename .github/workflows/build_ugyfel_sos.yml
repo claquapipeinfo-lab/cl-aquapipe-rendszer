@@ -1,4 +1,4 @@
-name: CL-AquaPipe Ugyfel SOS Telepito Epites (Android APK + Windows EXE)
+name: CL-AquaPipe Ugyfel SOS Nativ Telepito (Android APK + Windows EXE)
 
 on:
   push:
@@ -6,73 +6,188 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-android-apk:
+  build-native-android-apk:
     runs-on: ubuntu-latest
     steps:
       - name: Forraskod letoltese
         uses: actions/checkout@v4
 
-      - name: Node.js es Java 21 beallitasa
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - uses: actions/setup-java@v4
+      - name: Java 17 es Android SDK beallitasa
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
 
-      - name: Capacitor Android projekt epitese
+      - name: Nativ teljes kepernyos Android WebView alkalmazas generalasa
         run: |
-          mkdir -p android_sos_app/www
-          echo "<h1>CL-AquaPipe SOS</h1>" > android_sos_app/www/index.html
-          cd android_sos_app
-          npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          node -e "require('fs').writeFileSync('capacitor.config.json', JSON.stringify({appId:'hu.claquapipe.sos',appName:'CL-AquaPipe SOS',webDir:'www',server:{url:'https://cl-aquapipe-rendszer-tkkv2jtuxharesf9erejjj.streamlit.app',cleartext:true}}, null, 2))"
-          npx cap add android
-          mkdir -p android/app/src/main/res/mipmap-xxxhdpi
-          cp ../Ugyfel_SOS_App/logo.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png || true
-          cd android
-          chmod +x gradlew
+          mkdir -p native_sos/app/src/main/java/hu/claquapipe/sos
+          mkdir -p native_sos/app/src/main/res/values
+          mkdir -p native_sos/app/src/main/res/mipmap-xxxhdpi
+          cp Ugyfel_SOS_App/logo.png native_sos/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png || true
+
+          cat << 'EOF' > native_sos/settings.gradle
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "CL-AquaPipe SOS"
+          include ':app'
+          EOF
+
+          cat << 'EOF' > native_sos/build.gradle
+          plugins {
+              id 'com.android.application' version '8.2.2' apply false
+          }
+          EOF
+
+          cat << 'EOF' > native_sos/app/build.gradle
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'hu.claquapipe.sos'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "hu.claquapipe.sos"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              buildTypes {
+                  release { minifyEnabled false }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          EOF
+
+          cat << 'EOF' > native_sos/app/src/main/res/values/styles.xml
+          <resources>
+              <style name="AppTheme" parent="android:Theme.DeviceDefault.NoActionBar">
+                  <item name="android:windowBackground">#0B2545</item>
+                  <item name="android:statusBarColor">#0B2545</item>
+                  <item name="android:navigationBarColor">#0B2545</item>
+              </style>
+          </resources>
+          EOF
+
+          cat << 'EOF' > native_sos/app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://android.com">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.CAMERA" />
+              <application
+                  android:label="CL-AquaPipe SOS"
+                  android:icon="@mipmap/ic_launcher"
+                  android:theme="@style/AppTheme"
+                  android:usesCleartextTraffic="true">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > native_sos/app/src/main/java/hu/claquapipe/sos/MainActivity.java
+          package hu.claquapipe.sos;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          public class MainActivity extends Activity {
+              private WebView webView;
+              private ValueCallback<Uri[]> filePathCallback;
+              private static final int FILE_CHOOSER_CODE = 1001;
+              private static final String APP_URL = "https://streamlit.app";
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  webView = new WebView(this);
+                  webView.setBackgroundColor(0xFF0B2545);
+                  WebSettings s = webView.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setDatabaseEnabled(true);
+                  s.setAllowFileAccess(true);
+                  s.setAllowContentAccess(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+
+                  webView.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                          String url = request.getUrl().toString();
+                          if (url.startsWith("tel:") || url.startsWith("mailto:") || url.startsWith("https://wa.me")) {
+                              startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                              return true;
+                          }
+                          view.loadUrl(url);
+                          return true;
+                      }
+                  });
+
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public boolean onShowFileChooser(WebView wv, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                          if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+                          filePathCallback = cb;
+                          Intent intent = params.createIntent();
+                          startActivityForResult(intent, FILE_CHOOSER_CODE);
+                          return true;
+                      }
+                  });
+
+                  setContentView(webView);
+                  webView.loadUrl(APP_URL);
+              }
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  if (requestCode == FILE_CHOOSER_CODE && filePathCallback != null) {
+                      Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+                      filePathCallback.onReceiveValue(results);
+                      filePathCallback = null;
+                  }
+                  super.onActivityResult(requestCode, resultCode, data);
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView != null && webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+          }
+          EOF
+
+          cd native_sos
+          gradle wrapper --gradle-version 8.5
           ./gradlew assembleDebug --no-daemon
 
-      - name: Android APK feltoltese (Artifact)
+      - name: Nativ Android APK feltoltese (Artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: CL-AquaPipe_SOS_Android_APK
-          path: android_sos_app/android/app/build/outputs/apk/debug/app-debug.apk
-
-  build-windows-exe:
-    runs-on: windows-latest
-    steps:
-      - name: Forraskod letoltese
-        uses: actions/checkout@v4
-
-      - name: Python beallitasa
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Fuggosegek telepitese
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller
-
-      - name: Ugyfel SOS Indito EXE epitese
-        shell: pwsh
-        run: |
-          @'
-          import os, sys
-          import streamlit.web.cli as stcli
-          if __name__ == "__main__":
-              p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ugyfel_sos_app.py")
-              sys.argv = ["streamlit", "run", p, "--global.developmentMode=false"]
-              sys.exit(stcli.main())
-          '@ | Set-Content -Path "Ugyfel_SOS_App/sos_indito.py" -Encoding UTF8
-          pyinstaller --noconfirm --onefile --windowed --name "CL-AquaPipe_SOS_Ugyfel" --icon "logo.ico" Ugyfel_SOS_App/sos_indito.py
-
-      - name: Windows EXE feltoltese (Artifact)
-        uses: actions/upload-artifact@v4
-        with:
-          name: CL-AquaPipe_SOS_Windows_EXE
-          path: dist/CL-AquaPipe_SOS_Ugyfel.exe
+          name: CL-AquaPipe_SOS_Nativ_Android_APK
+          path: native_sos/app/build/outputs/apk/debug/app-debug.apk
