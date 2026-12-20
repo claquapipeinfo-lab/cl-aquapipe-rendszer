@@ -1,6 +1,6 @@
 import os, shutil, subprocess
 
-APP_URL = "https://streamlit.app"
+APP_URL = "https://cl-aquapipe-rendszer-tkkv2jtuxharesf9erejjj.streamlit.app/?embed=true&embed_options=show_padding"
 
 os.makedirs("native_sos/app/src/main/java/hu/claquapipe/sos", exist_ok=True)
 os.makedirs("native_sos/app/src/main/res/values", exist_ok=True)
@@ -95,7 +95,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private static final int FILE_CHOOSER_CODE = 1001;
-    private static final String APP_URL = "__URL__";
+    private static final String APP_URL = "https://cl-aquapipe-rendszer-tkkv2jtuxharesf9erejjj.streamlit.app/?embed=true&embed_options=show_padding";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
