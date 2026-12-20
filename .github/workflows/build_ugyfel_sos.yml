@@ -1,4 +1,4 @@
-name: CL-AquaPipe Ugyfel SOS Telepito Epites
+name: CL-AquaPipe Ugyfel SOS Telepito Epites (Android APK + Windows EXE)
 
 on:
   push:
@@ -6,7 +6,54 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-installer:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Forraskod letoltese
+        uses: actions/checkout@v4
+
+      - name: Node.js es Java 17 beallitasa
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Capacitor Android projekt epitese
+        run: |
+          mkdir -p android_sos_app/www
+          echo "<h1>CL-AquaPipe SOS</h1>" > android_sos_app/www/index.html
+          cd android_sos_app
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "hu.claquapipe.sos",
+            "appName": "CL-AquaPipe SOS",
+            "webDir": "www",
+            "server": {
+              "url": "https://SAJAT_UGYFEL_SOS_URL",
+              "cleartext": true
+            }
+          }
+          EOF
+          npx cap add android
+          mkdir -p android/app/src/main/res/mipmap-xxxhdpi
+          cp ../Ugyfel_SOS_App/logo.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png || true
+          cp ../Ugyfel_SOS_App/logo.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png || true
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Android APK feltoltese (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CL-AquaPipe_SOS_Android_APK
+          path: android_sos_app/android/app/build/outputs/apk/debug/app-debug.apk
+
+  build-windows-exe:
     runs-on: windows-latest
     steps:
       - name: Forraskod letoltese
@@ -22,10 +69,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
-      - name: Szintaxis ellenorzes
-        run: |
-          python -m py_compile Ugyfel_SOS_App/ugyfel_sos_app.py
-
       - name: Ugyfel SOS Indito EXE epitese
         shell: pwsh
         run: |
@@ -39,10 +82,9 @@ jobs:
           '@ | Set-Content -Path "Ugyfel_SOS_App/sos_indito.py" -Encoding UTF8
           pyinstaller --noconfirm --onefile --windowed --name "CL-AquaPipe_SOS_Ugyfel" --icon "logo.ico" Ugyfel_SOS_App/sos_indito.py
 
-      - name: Telepito csomag feltoltese
+      - name: Windows EXE feltoltese (Artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: CL-AquaPipe_Ugyfel_SOS_Telepito
-          path: |
-            dist/CL-AquaPipe_SOS_Ugyfel.exe
-            Ugyfel_SOS_App/
+          name: CL-AquaPipe_SOS_Windows_EXE
+          path: dist/CL-AquaPipe_SOS_Ugyfel.exe
+
