@@ -187,56 +187,23 @@ def render_ugyfel_varazslo(su, prof, sb, km):
             st.rerun()
         return False
 
-    # 5. LEPES: VALODI ERINTOKEPERNYOS ALAIRO PANEL (Fotofeltolto NELKUL!)
+    # 5. LEPES: VALODI ERINTOKEPERNYOS ALAIRO PANEL (Az app.py bevalt S_AL mechanizmusaval!)
     if akt_l == 4:
         st.markdown("### ✍️ 5. lépés: Ügyfél digitális aláírása és Beküldés")
-        st.caption("Írja alá ujjával vagy egérrel az alábbi fehér mezőben, majd nyomja meg az **Aláírás rögzítése** gombot — ezután rákerül a hivatalos SOS Munkalap PDF-re!")
-
-        al_b64_val = components.html("""
-        <div style="background:#13315C;padding:10px;border-radius:12px;border:2px solid #D4AF37;text-align:center;font-family:sans-serif;">
-            <canvas id="sig_pad" width="320" height="150" style="background:#FFFFFF;border-radius:8px;touch-action:none;cursor:crosshair;border:2px solid #0B2545;"></canvas>
-            <div style="margin-top:8px;display:flex;gap:8px;justify-content:center;">
-                <button type="button" onclick="clearSig()" style="background:#455A64;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-weight:bold;">🧹 Törlés</button>
-                <button type="button" onclick="saveSig()" style="background:#2E7D32;color:#fff;border:2px solid #FFD54F;border-radius:8px;padding:8px 16px;font-weight:bold;">✅ Aláírás rögzítése</button>
-            </div>
-            <div id="sig_msg" style="color:#FFD54F;font-size:13px;margin-top:6px;"></div>
-        </div>
-        <script>
-        const c = document.getElementById('sig_pad');
-        const ctx = c.getContext('2d');
-        ctx.strokeStyle = '#0B2545';
-        ctx.lineWidth = 3;
-        ctx.lineCap = 'round';
-        let drawing = false;
-        function getPos(e) {
-            const r = c.getBoundingClientRect();
-            const t = e.touches ? e.touches[0] : e;
-            return { x: (t.clientX - r.left) * (c.width / r.width), y: (t.clientY - r.top) * (c.height / r.height) };
-        }
-        function startDraw(e) { e.preventDefault(); drawing = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); }
-        function moveDraw(e) { if (!drawing) return; e.preventDefault(); const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); }
-        function endDraw(e) { drawing = false; }
-        c.addEventListener('mousedown', startDraw); c.addEventListener('mousemove', moveDraw); window.addEventListener('mouseup', endDraw);
-        c.addEventListener('touchstart', startDraw, {passive:false}); c.addEventListener('touchmove', moveDraw, {passive:false}); window.addEventListener('touchend', endDraw);
-        function clearSig() { ctx.clearRect(0, 0, c.width, c.height); document.getElementById('sig_msg').innerText = 'Mező törölve.'; }
-        function saveSig() {
-            const dataUrl = c.toDataURL('image/png');
-            const p = new URLSearchParams(window.parent.location.search);
-            localStorage.setItem('cl_aquapipe_last_sig', dataUrl);
-            document.getElementById('sig_msg').innerText = '✅ Aláírás rögzítve! Nyomja meg az alsó piros KÜLDÉS gombot.';
-            window.parent.postMessage({ isStreamlitMessage: true, type: 'streamlit:setComponentValue', value: dataUrl }, '*');
-        }
-        </script>
-        """, height=245)
-
-        if isinstance(al_b64_val, str) and al_b64_val.startswith("data:image/png;base64,"):
-            raw_sig = base64.b64decode(al_b64_val.split(",", 1)[1])
+        st.caption("Írja alá ujjával vagy egérrel az alábbi fehér mezőben, majd nyomja meg az **✍️ Megrendelő aláírásának rögzítése** gombot — ezután azonnal rákerül a hivatalos SOS Munkalap PDF-re!")
+        components.html("<div style='border:2px solid #D4AF37;border-radius:10px;background:#FFF;padding:8px;'><canvas id='s_pad' width='500' height='150' style='width:100%;height:150px;touch-action:none;cursor:crosshair;'></canvas><div style='display:flex;gap:8px;margin-top:6px;'><button type='button' onclick=\"var c=document.getElementById('s_pad');c.getContext('2d').clearRect(0,0,c.width,c.height);\" style='flex:1;padding:10px;background:#455A64;color:#FFF;font-weight:bold;border:none;border-radius:8px;cursor:pointer;'>🧹 Törlés</button><button type='button' onclick=\"var d=document.getElementById('s_pad').toDataURL('image/png');var t=window.parent.document.querySelectorAll('textarea');for(var i=0;i<t.length;i++)if(t[i].getAttribute('aria-label')==='S_AL'){t[i].focus();Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set.call(t[i],d);t[i].dispatchEvent(new Event('input',{bubbles:true}));t[i].dispatchEvent(new Event('change',{bubbles:true}));t[i].blur();break;}setTimeout(function(){var bs=window.parent.document.querySelectorAll('button');for(var j=0;j<bs.length;j++)if(bs[j].innerText.includes('Aláírás ráhelyezése')){bs[j].click();break;}},250);\" style='flex:2;padding:10px;background:#0B2545;color:#D4AF37;font-weight:bold;border:none;border-radius:8px;cursor:pointer;'>✍️ Megrendelő aláírásának rögzítése</button></div></div><script>var c=document.getElementById('s_pad'),x=c.getContext('2d'),r=false;x.lineWidth=3;x.lineCap='round';c.ontouchstart=c.onmousedown=e=>{e.preventDefault();r=true;var b=c.getBoundingClientRect(),t=e.touches?e.touches[0]:e;x.beginPath();x.moveTo((t.clientX-b.left)*(c.width/b.width),(t.clientY-b.top)*(c.height/b.height));};c.ontouchmove=c.onmousemove=e=>{if(!r)return;e.preventDefault();var b=c.getBoundingClientRect(),t=e.touches?e.touches[0]:e;x.lineTo((t.clientX-b.left)*(c.width/b.width),(t.clientY-b.top)*(c.height/b.height));x.stroke();};c.ontouchend=c.onmouseup=()=>r=false;</script>", height=225)
+        st.button("📥 Aláírás ráhelyezése a PDF-re", key="uv_s_al_sync_btn")
+        al_b64 = st.text_area("S_AL", height=1, label_visibility="collapsed")
+        if al_b64 and al_b64.startswith("data:image/png;base64,") and st.session_state.get("uv_utolso_al") != al_b64:
+            raw_sig = base64.b64decode(al_b64.split(",", 1)[1])
             open("ugyfel_alairas_akt.png", "wb").write(raw_sig)
             su["alairas_bytes"] = raw_sig
+            st.session_state["uv_utolso_al"] = al_b64
+            st.rerun()
 
-        if su.get("alairas_bytes"):
-            st.success("✅ Ügyfél aláírása rögzítve és kész a PDF-be illesztésre!")
-            st.image(su["alairas_bytes"], width=220)
+        if su.get("alairas_bytes") or os.path.exists("ugyfel_alairas_akt.png"):
+            st.success("✅ Ügyfél aláírása rögzítve — rá fog kerülni a hivatalos SOS Munkalap PDF-re!")
+            st.image(su.get("alairas_bytes") or "ugyfel_alairas_akt.png", width=220)
 
         if st.button("⬅️ Előző lépés", use_container_width=True, key="uv_prev_4"):
             su["lepes"] = 3

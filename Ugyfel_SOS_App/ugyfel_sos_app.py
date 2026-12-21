@@ -340,15 +340,16 @@ if st.session_state["ugy_oldal"] == "sos_varazslo":
             # INTEGRACIO A KOZPONTI MENTETT DOKUMENTUMOK KOZE!
             if sb and hasattr(km, "csomag_hozzaad_vagy_frissit"):
                 km.csomag_hozzaad_vagy_frissit(sb, {
-                    "sorszam": ssz_elo, "tipus": "SOS", "datum": ma_str,
-                    "ugyfel_nev": su["ugyfel"].get("nev", ""),
-                    "ugyfel_cim": f"{su['ugyfel'].get('irsz','')} {su['ugyfel'].get('varos','')}, {su['ugyfel'].get('utca','')}".strip(", "),
-                    "ugyfel_tel": su["ugyfel"].get("tel", ""),
-                    "ugyfel_email": su["ugyfel"].get("email", ""),
-                    "ugyfel_adoszam": su["ugyfel"].get("adoszam", ""),
-                    "osszeg": alapdij, "fizetes": su.get("fizetes", "Készpénz"),
-                    "allapot": "Ügyfél SOS Bejelentés", "cs_adat": cs_adat,
-                    "dokumentumok": dok_lista, "elotte_fotok": elotte_lista
+                    "sorszam": ssz_elo, "kategoria": "SOS",
+                    "dok_tipus": "SOS Hibaelhárítási Munkalap",
+                    "datum": ma_str, "statusz": "AKTÍV",
+                    "ugyfel": su["ugyfel"],
+                    "vegosszeg": alapdij,
+                    "fizetes": su.get("fizetes", "Készpénz"),
+                    "cs_adat": cs_adat,
+                    "dokumentumok": dok_lista,
+                    "elotte_fotok": elotte_lista,
+                    "utolso_modositas": datetime.now().strftime("%Y.%m.%d. %H:%M")
                 })
 
             csomag = {"bejovo_id": bid, "sorszam": ssz_elo, "bejelentes": bej_ido, "ingatlan": su.get("ingatlan", "Családi ház"), "ugyfel": su["ugyfel"], "hibak": su.get("hibak", {}), "fizetes": su.get("fizetes", "Készpénz"), "megjegyzes": su.get("megjegyzes", ""), "fotok": fotok_tar, "alairas_utvonal": al_ut, "pdf_utvonal": pdf_ut, "kp_pdf_utvonal": kp_pdf_ut, "olvasva": False, "iktatva": True}
