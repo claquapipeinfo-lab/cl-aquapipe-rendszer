@@ -281,41 +281,83 @@ if st.session_state["ugy_oldal"] == "sos_varazslo":
     su = st.session_state["ugy_su"]
     kuldes_most = uvar.render_ugyfel_varazslo(su, prof, sb, km)
     if kuldes_most:
-        with st.spinner("Hivatalos SOS Munkalap PDF készítése és küldése a központba..."):
+        with st.spinner("Hivatalos SOS Munkalap PDF készítése és mentése a központi dokumentumtárba..."):
             bej_ido = su.get("bejelentes") or datetime.now().strftime("%Y.%m.%d. %H:%M")
             ma_str = datetime.now().strftime("%Y.%m.%d.")
             bid = datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:4]
             ukod = aktiv_f.get("ugyfelkod", "")
             alapdij = int(prof.get("sos_alapdij", 25000))
             su["tetelek"] = [{"Megnevezés": "SOS sürgősségi kiszállás és hibaelhárítás", "Mennyiség": 1, "Egység": "alkalom", "Egységár": alapdij, "Összesen": alapdij}]
-            ssz_elo = f"SOS-{ukod}-{datetime.now().strftime('%H%M%S')}"
-            pdf_bytes = None
-            if hasattr(dok, "sos_munkalap_pdf"):
-                pdf_bytes = dok.sos_munkalap_pdf(prof, ssz_elo, ma_str, bej_ido, bej_ido, su.get("ingatlan", "Családi ház"), su["ugyfel"], su.get("hibak", {}), su["tetelek"], su.get("fizetes", "Készpénz"), su.get("megjegyzes", ""), su.get("fotok", []))
+            ssz_elo = km.uj_csomag_sorszam(sb, "SOS") if hasattr(km, "uj_csomag_sorszam") else f"SOS-{ukod}-{datetime.now().strftime('%H%M%S')}"
+            if su.get("alairas_bytes"):
+                open("ugyfel_alairas_akt.png", "wb").write(su["alairas_bytes"])
+            cs_adat = sbv.osszeallit_sos_cs_adat(su, prof, ssz_elo, ma_str, km, dok)
+            pdf_bytes = dok.general_hivatalos_dokumentum(cs_adat).getvalue()
 
+            def _felho_up(utv, ad, mm):
+                if sb and hasattr(km, "BUCKET_NEV"):
+                    try:
+                        sb.storage.from_(km.BUCKET_NEV).upload(utv, ad, {"content-type": mm, "x-upsert": "true"})
+                    except Exception:
+                        try:
+                            req = urllib.request.Request(f"{sb.supabase_url}/storage/v1/object/{km.BUCKET_NEV}/{utv}", data=ad, method="POST")
+                            req.add_header("Authorization", f"Bearer {sb.supabase_key}")
+                            req.add_header("apikey", sb.supabase_key)
+                            req.add_header("Content-Type", mm)
+                            req.add_header("x-upsert", "true")
+                            urllib.request.urlopen(req, timeout=25)
+                        except Exception:
+                            pass
+
+            pdf_nev = f"{ssz_elo}_SOS_Munkalap.pdf"
+            kp_pdf_ut = f"csomagok/{ssz_elo}/{pdf_nev}"
+            _felho_up(kp_pdf_ut, pdf_bytes, "application/pdf")
+            pdf_ut = _sb_put_bytes(kp_pdf_ut, pdf_bytes, "application/pdf")
+
+            dok_lista = [{"cim": "SOS Hibaelhárítási Munkalap", "fajlnev": pdf_nev, "utvonal": kp_pdf_ut, "datum": ma_str}]
             fotok_tar = []
+            elotte_lista = []
             for idx_f, fk in enumerate(su.get("fotok", [])):
                 fb = fk.get("bytes")
                 if fb:
                     opt_b = km.kep_optimalizal(fb) if hasattr(km, "kep_optimalizal") else fb
-                    ut_f = _sb_put_bytes(f"sos_bejovo/{bid}/foto_{idx_f+1}.jpg", opt_b, "image/jpeg")
+                    f_path = f"csomagok/{ssz_elo}/elotte/{idx_f+1}_{km.biztonsagos_nev(fk.get('nev', 'foto'))}.jpg"
+                    _felho_up(f_path, opt_b, "image/jpeg")
+                    ut_f = _sb_put_bytes(f_path, opt_b, "image/jpeg")
                     fotok_tar.append({"nev": fk.get("nev", f"Fotó {idx_f+1}"), "utvonal": ut_f})
+                    elotte_lista.append({"nev": fk.get("nev", f"Fotó {idx_f+1}"), "utvonal": f_path})
+
+            if su.get("fotok") and hasattr(dok, "general_fotodokumentacio_pdf"):
+                fpdf_bytes = dok.general_fotodokumentacio_pdf(cs_adat, su["fotok"], "SOS KÁRHELYSZÍN & HIBAELHÁRÍTÁS").getvalue()
+                fpdf_nev = f"{ssz_elo}_SOS_Fotodokumentacio.pdf"
+                _felho_up(f"csomagok/{ssz_elo}/{fpdf_nev}", fpdf_bytes, "application/pdf")
+                dok_lista.append({"cim": "SOS Fotódokumentáció (Helyszín)", "fajlnev": fpdf_nev, "utvonal": f"csomagok/{ssz_elo}/{fpdf_nev}", "datum": ma_str})
 
             al_ut = ""
             if su.get("alairas_bytes"):
-                al_ut = _sb_put_bytes(f"sos_bejovo/{bid}/alairas.png", su["alairas_bytes"], "image/png")
+                al_ut = _sb_put_bytes(f"csomagok/{ssz_elo}/alairas.png", su["alairas_bytes"], "image/png")
 
-            pdf_ut = ""
-            if pdf_bytes:
-                pdf_ut = _sb_put_bytes(f"sos_bejovo/{bid}/SOS_Munkalap_{ukod}.pdf", pdf_bytes, "application/pdf")
+            # INTEGRACIO A KOZPONTI MENTETT DOKUMENTUMOK KOZE!
+            if sb and hasattr(km, "csomag_hozzaad_vagy_frissit"):
+                km.csomag_hozzaad_vagy_frissit(sb, {
+                    "sorszam": ssz_elo, "tipus": "SOS", "datum": ma_str,
+                    "ugyfel_nev": su["ugyfel"].get("nev", ""),
+                    "ugyfel_cim": f"{su['ugyfel'].get('irsz','')} {su['ugyfel'].get('varos','')}, {su['ugyfel'].get('utca','')}".strip(", "),
+                    "ugyfel_tel": su["ugyfel"].get("tel", ""),
+                    "ugyfel_email": su["ugyfel"].get("email", ""),
+                    "ugyfel_adoszam": su["ugyfel"].get("adoszam", ""),
+                    "osszeg": alapdij, "fizetes": su.get("fizetes", "Készpénz"),
+                    "allapot": "Ügyfél SOS Bejelentés", "cs_adat": cs_adat,
+                    "dokumentumok": dok_lista, "elotte_fotok": elotte_lista
+                })
 
-            csomag = {"bejovo_id": bid, "bejelentes": bej_ido, "ingatlan": su.get("ingatlan", "Családi ház"), "ugyfel": su["ugyfel"], "hibak": su.get("hibak", {}), "fizetes": su.get("fizetes", "Készpénz"), "megjegyzes": su.get("megjegyzes", ""), "fotok": fotok_tar, "alairas_utvonal": al_ut, "pdf_utvonal": pdf_ut, "olvasva": False, "iktatva": False}
+            csomag = {"bejovo_id": bid, "sorszam": ssz_elo, "bejelentes": bej_ido, "ingatlan": su.get("ingatlan", "Családi ház"), "ugyfel": su["ugyfel"], "hibak": su.get("hibak", {}), "fizetes": su.get("fizetes", "Készpénz"), "megjegyzes": su.get("megjegyzes", ""), "fotok": fotok_tar, "alairas_utvonal": al_ut, "pdf_utvonal": pdf_ut, "kp_pdf_utvonal": kp_pdf_ut, "olvasva": False, "iktatva": True}
             _sb_put_json(f"sos_bejovo/{bid}/adatcsomag.json", csomag)
 
             idx = _sb_get_json("rendszer/sos_bejovo_index.json", [])
             if not isinstance(idx, list):
                 idx = []
-            idx.insert(0, {"bejovo_id": bid, "ugyfel_kod": ukod, "nev": su["ugyfel"].get("nev", ""), "cim": f"{su['ugyfel'].get('irsz')} {su['ugyfel'].get('varos')}, {su['ugyfel'].get('utca')}", "bejelentes": bej_ido, "olvasva": False, "iktatva": False, "torzs_szinkronizalt": True})
+            idx.insert(0, {"bejovo_id": bid, "sorszam": ssz_elo, "ugyfel_kod": ukod, "nev": su["ugyfel"].get("nev", ""), "cim": f"{su['ugyfel'].get('irsz')} {su['ugyfel'].get('varos')}, {su['ugyfel'].get('utca')}", "bejelentes": bej_ido, "olvasva": False, "iktatva": True, "torzs_szinkronizalt": True})
             _sb_put_json("rendszer/sos_bejovo_index.json", idx)
 
             cf = _sb_get_json("rendszer/sos_ertesites_config.json", {"ntfy_csatorna": "cl_aquapipe_sos_kozpont_2026", "kozpont_app_url": ""})
@@ -323,7 +365,7 @@ if st.session_state["ugy_oldal"] == "sos_varazslo":
             if kp_url:
                 sep = "&" if "?" in kp_url else "?"
                 kp_url = f"{kp_url}{sep}sos_ert=1&sos_id={bid}"
-            _push_kuld(cf.get("ntfy_csatorna", "cl_aquapipe_sos_kozpont_2026"), f"ÚJ SOS: {su['ugyfel'].get('nev')} ({ukod})", f"{su['ugyfel'].get('varos')}, {su['ugyfel'].get('utca')} | {su.get('megjegyzes', '')[:80]}", kp_url)
+            _push_kuld(cf.get("ntfy_csatorna", "cl_aquapipe_sos_kozpont_2026"), f"ÚJ SOS ({ssz_elo}): {su['ugyfel'].get('nev')}", f"{su['ugyfel'].get('varos')}, {su['ugyfel'].get('utca')} | {su.get('megjegyzes', '')[:80]}", kp_url)
             st.session_state["ugy_oldal"] = "korabbi_dok"
             st.rerun()
     st.stop()
@@ -349,7 +391,11 @@ if st.session_state["ugy_oldal"] == "korabbi_dok":
             if csomag.get("megjegyzes"):
                 st.write(f"**Leírás:** {csomag.get('megjegyzes')}")
             pb = _sb_get_bytes(csomag.get("pdf_utvonal", ""))
-            if not pb and hasattr(dok, "sos_munkalap_pdf"):
+            if not pb and hasattr(dok, "general_hivatalos_dokumentum"):
+                alapdij = int(prof.get("sos_alapdij", 25000))
+                su_fb = {"bejelentes": csomag.get("bejelentes",""), "kierkezes": csomag.get("bejelentes",""), "ingatlan": csomag.get("ingatlan","Családi ház"), "ugyfel": csomag.get("ugyfel",{}), "hibak": csomag.get("hibak",{}), "fizetes": csomag.get("fizetes","Készpénz"), "megjegyzes": csomag.get("megjegyzes",""), "tetelek": [{"Megnevezés": "SOS sürgősségi kiszállás", "Mennyiség": 1, "Egység": "alkalom", "Egységár": alapdij, "Összesen": alapdij}]}
+                pb = dok.general_hivatalos_dokumentum(sbv.osszeallit_sos_cs_adat(su_fb, prof, csomag.get("sorszam", bid), csomag.get("bejelentes","")[:11], km, dok)).getvalue()
+            if False:
                 alapdij = int(prof.get("sos_alapdij", 25000))
                 tet = [{"Megnevezés": "SOS sürgősségi kiszállás és hibaelhárítás", "Mennyiség": 1, "Egység": "alkalom", "Egységár": alapdij, "Összesen": alapdij}]
                 pb = dok.sos_munkalap_pdf(prof, f"SOS-{bid}", csomag.get("bejelentes", "")[:11], csomag.get("bejelentes", ""), csomag.get("bejelentes", ""), csomag.get("ingatlan", "Családi ház"), csomag.get("ugyfel", {}), csomag.get("hibak", {}), tet, csomag.get("fizetes", "Készpénz"), csomag.get("megjegyzes", ""), [])
