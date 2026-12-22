@@ -204,7 +204,15 @@ st.markdown(f"<div class='kartya' style='text-align:center;'><h2 style='color:#D
 aktiv_f = st.session_state.get("ugyfel_profil", {})
 
 qp = st.query_params
-if not st.session_state.get("ugyfel_fiok") and qp.get("ukod") and qp.get("ujel") and not st.session_state.get("kilepett_most"):
+ck = st.context.cookies if hasattr(st, "context") and hasattr(st.context, "cookies") else {}
+mentett_uk = qp.get("ukod") or ck.get("cl_aqua_ukod", "")
+mentett_uj = qp.get("ujel") or ck.get("cl_aqua_ujel", "")
+if not st.session_state.get("ugyfel_fiok") and mentett_uk and mentett_uj and not st.session_state.get("kilepett_most"):
+    _fa = _fiok_keres(sb, mentett_uk, mentett_uj)
+    if _fa:
+        st.session_state["ugyfel_fiok"] = _fa
+        st.session_state["mentes_kerdes_kesz"] = True
+if False:
     _fa = _fiok_keres(sb, qp.get("ukod", ""), qp.get("ujel", ""))
     if _fa:
         st.session_state["ugyfel_fiok"] = _fa
