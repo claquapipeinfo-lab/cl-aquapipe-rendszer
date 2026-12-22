@@ -130,61 +130,42 @@ def render_ugyfel_varazslo(su, prof, sb, km):
             st.rerun()
         return False
 
-    # 4. LEPES: HELYSZINI FOTOK (Elo Kamera + Galeria)
+    # 4. LEPES: KORLATLAN FOTOKESZITES (ATNEVEZES, MENTES, TORLES)
     if akt_l == 3:
-        st.markdown("### 📸 4. lépés: Helyszíni fotók készítése vagy feltöltése")
-        components.html("""
-        <div style="text-align:center;padding:6px;">
-            <button onclick="navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}).then(s=>{s.getTracks().forEach(t=>t.stop());document.getElementById('cam_st').innerText='✅ Kamera engedélyezve! Használja az alábbi kamerát.';}).catch(e=>{document.getElementById('cam_st').innerText='⚠️ Engedélyezze a kamerát a böngésző címsorában (lakat ikon)!';});"
-            style="background:#D32F2F;color:#fff;border:2px solid #FFD54F;border-radius:10px;padding:12px 18px;font-weight:bold;font-size:15px;width:100%;cursor:pointer;">
-            📷 Készülék Kamera jogosultság engedélyezése
-            </button>
-            <div id="cam_st" style="color:#FFD54F;font-size:13px;margin-top:6px;font-family:sans-serif;"></div>
-        </div>
-        """, height=78)
-
-        fotok = su.setdefault("fotok", [])
-        st.markdown("**1. Élő fotó készítése a készülék kamerájával:**")
-        cam_pic = st.camera_input("Kattintson a kamera indításához és a fotó elkészítéséhez:", key="uv_camera_widget")
-        if cam_pic is not None:
-            c_bytes = cam_pic.getvalue()
-            c_hash = hash(c_bytes)
-            if c_hash not in st.session_state.get("uv_mentett_cam_hashes", set()):
-                fotok.append({"nev": f"Kamera_{datetime.now().strftime('%H%M%S')}.jpg", "bytes": c_bytes})
-                st.session_state.setdefault("uv_mentett_cam_hashes", set()).add(c_hash)
-                st.success("✅ Kamera fotó hozzáadva a munkalaphoz!")
-
-        st.markdown("**2. Meglévő képek kiválasztása a telefon galériájából:**")
-        up_pics = st.file_uploader("Válasszon képeket az eszközéről:", type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True, key="uv_file_uploader")
-        if up_pics:
-            for uf in up_pics:
-                u_bytes = uf.read()
-                if u_bytes:
-                    u_hash = hash(u_bytes)
-                    if u_hash not in st.session_state.get("uv_mentett_up_hashes", set()):
-                        fotok.append({"nev": uf.name, "bytes": u_bytes})
-                        st.session_state.setdefault("uv_mentett_up_hashes", set()).add(u_hash)
-                        st.success(f"✅ {uf.name} csatolva!")
-
-        if fotok:
-            st.markdown(f"**Csatolt helyszíni fotók ({len(fotok)} db):**")
-            cols_f = st.columns(min(len(fotok), 3))
-            for idx_f, fk in enumerate(fotok):
-                if fk.get("bytes"):
-                    cols_f[idx_f % 3].image(fk["bytes"], caption=fk.get("nev", f"Fotó {idx_f+1}"), use_container_width=True)
-            if st.button("🗑️ Csatolt fotók törlése", key="uv_del_fotok"):
-                su["fotok"] = []
-                st.session_state["uv_mentett_cam_hashes"] = set()
-                st.session_state["uv_mentett_up_hashes"] = set()
+        st.markdown("### 📸 4. lépés: Helyszíni hibafotók készítése")
+        su.setdefault("fotok", [])
+        st.session_state.setdefault("uv_cam_cnt", 0)
+        st.session_state.setdefault("uv_latott_hash", set())
+        cam_img = st.camera_input("📸 Fotó készítése kamerával", key=f"uv_cam_{st.session_state['uv_cam_cnt']}")
+        if cam_img is not None:
+            rc = cam_img.getvalue()
+            if hash(rc) not in st.session_state["uv_latott_hash"]:
+                st.session_state["uv_latott_hash"].add(hash(rc))
+                su["fotok"].append({"nev": f"Helyszini_foto_{len(su['fotok'])+1}.jpg", "bytes": rc})
+                st.session_state["uv_cam_cnt"] += 1
                 st.rerun()
-
-        b1, b2 = st.columns(2)
-        if b1.button("⬅️ Előző lépés", use_container_width=True, key="uv_prev_3"):
-            su["lepes"] = 2
-            st.rerun()
-        if b2.button("Tovább a következő lépésre ➡️", type="primary", use_container_width=True, key="uv_next_3"):
-            su["lepes"] = 4
-            st.rerun()
+        up_pics = st.file_uploader("🖼️ Képek kiválasztása galériából:", type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True, key="uv_gal_up")
+        if up_pics:
+            uj_f = False
+            for f_up in up_pics:
+                ru = f_up.getvalue()
+                if hash(ru) not in st.session_state["uv_latott_hash"]:
+                    st.session_state["uv_latott_hash"].add(hash(ru))
+                    su["fotok"].append({"nev": f_up.name, "bytes": ru})
+                    uj_f = True
+            if uj_f: st.rerun()
+        for idx_f, fk in enumerate(list(su["fotok"])):
+            c1, c2 = st.columns([1.1, 1.9])
+            c1.image(fk["bytes"], use_container_width=True)
+            un = c2.text_input("Átnevezés:", value=fk["nev"], key=f"uv_fn_{idx_f}_{len(su['fotok'])}")
+            if un.strip(): su["fotok"][idx_f]["nev"] = un.strip()
+            b1, b2 = c2.columns(2)
+            b1.download_button("💾 Mentés", data=fk["bytes"], file_name=su["fotok"][idx_f]["nev"], mime="image/jpeg", use_container_width=True, key=f"uv_dl_{idx_f}")
+            if b2.button("🗑️ Törlés", use_container_width=True, key=f"uv_del_{idx_f}"):
+                su["fotok"].pop(idx_f); st.rerun()
+        p1, p2 = st.columns(2)
+        if p1.button("⬅️ Előző lépés", use_container_width=True, key="uv_prev_3"): su["lepes"] = 2; st.rerun()
+        if p2.button("Tovább a következő lépésre ➡️", type="primary", use_container_width=True, key="uv_next_3"): su["lepes"] = 4; st.rerun()
         return False
 
     # 5. LEPES: VALODI ERINTOKEPERNYOS ALAIRO PANEL (Az app.py bevalt S_AL mechanizmusaval!)

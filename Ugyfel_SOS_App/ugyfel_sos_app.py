@@ -203,7 +203,15 @@ st.markdown(f"<div class='kartya' style='text-align:center;'><h2 style='color:#D
 
 aktiv_f = st.session_state.get("ugyfel_profil", {})
 
+qp = st.query_params
+if not st.session_state.get("ugyfel_fiok") and qp.get("ukod") and qp.get("ujel") and not st.session_state.get("kilepett_most"):
+    _fa = _fiok_keres(sb, qp.get("ukod", ""), qp.get("ujel", ""))
+    if _fa:
+        st.session_state["ugyfel_fiok"] = _fa
+        st.session_state["mentes_kerdes_kesz"] = True
+
 if not aktiv_f:
+    components.html("<script>try{const uk=localStorage.getItem('cl_aqua_ukod'),uj=localStorage.getItem('cl_aqua_ujel'),u=new URL(window.parent.location.href);if(uk&&uj&&!u.searchParams.get('ukod')&&!u.searchParams.get('logout')){u.searchParams.set('ukod',uk);u.searchParams.set('ujel',uj);window.parent.location.replace(u.toString());}}catch(e){}</script>", height=0)
     st.subheader("👋 Üdvözöljük! Első belépés és Adatmentés")
     st.info("Adja meg adatait és egy belépési jelszót egyszer — az eszköz elmenti, így legközelebb már közvetlenül a kárbejelentő nyílik meg!")
     t_uj, t_belepes = st.tabs(["🆕 Új ügyfél regisztráció", "🔓 Belépés meglévő Ügyfélkóddal"])
@@ -338,6 +346,14 @@ if st.session_state["ugy_oldal"] == "sos_varazslo":
                 al_ut = _sb_put_bytes(f"csomagok/{ssz_elo}/alairas.png", su["alairas_bytes"], "image/png")
 
             # INTEGRACIO A KOZPONTI MENTETT DOKUMENTUMOK KOZE!
+            if sb and hasattr(km, "ugyfelek_betolt") and hasattr(km, "ugyfelek_ment"):
+                try:
+                    tz = km.ugyfelek_betolt(sb); uk = su.get("ugyfel", {})
+                    tc = f"{uk.get('irsz','')} {uk.get('varos','')}, {uk.get('utca','')}".strip(", ")
+                    if uk.get("nev") and not any(str(x.get("nev","")).strip().lower()==str(uk.get("nev","")).strip().lower() and str(x.get("tel") or x.get("telefon","")).strip()==str(uk.get("tel","")).strip() for x in tz):
+                        tz.append({"nev":uk.get("nev",""),"cim":tc,"irsz":uk.get("irsz",""),"varos":uk.get("varos",""),"utca":uk.get("utca",""),"telefon":uk.get("tel",""),"tel":uk.get("tel",""),"email":uk.get("email",""),"adoszam":uk.get("adoszam","")})
+                        km.ugyfelek_ment(sb, tz)
+                except Exception: pass
             if sb and hasattr(km, "csomag_hozzaad_vagy_frissit"):
                 km.csomag_hozzaad_vagy_frissit(sb, {
                     "sorszam": ssz_elo, "kategoria": "SOS",
