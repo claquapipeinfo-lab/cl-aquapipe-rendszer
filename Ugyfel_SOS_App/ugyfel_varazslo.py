@@ -130,22 +130,29 @@ def render_ugyfel_varazslo(su, prof, sb, km):
             st.rerun()
         return False
 
-    # 4. LEPES: KORLATLAN FOTOKESZITES (ATNEVEZES, MENTES, TORLES)
+    # 4. LEPES: SAJAT MUKODO MOBIL_APP KAMERA MINTA + KORLATLAN FOTOZAS
     if akt_l == 3:
         st.markdown("### 📸 4. lépés: Helyszíni hibafotók készítése")
         su.setdefault("fotok", [])
-        st.session_state.setdefault("uv_cam_cnt", 0)
-        st.session_state.setdefault("uv_latott_hash", set())
-        cam_img = st.camera_input("📸 Fotó készítése kamerával", key=f"uv_cam_{st.session_state['uv_cam_cnt']}")
-        if cam_img is not None:
-            rc = cam_img.getvalue()
-            if hash(rc) not in st.session_state["uv_latott_hash"]:
-                st.session_state["uv_latott_hash"].add(hash(rc))
-                su["fotok"].append({"nev": f"Helyszini_foto_{len(su['fotok'])+1}.jpg", "bytes": rc})
-                st.session_state["uv_cam_cnt"] += 1
+        if "uv_cam_idx" not in st.session_state:
+            st.session_state["uv_cam_idx"] = 0
+        c_cam1, c_cam2 = st.columns(2)
+        if c_cam1.button("📸 Kamera indítása", type="primary", use_container_width=True, key="uv_btn_cam_on"):
+            st.session_state["uv_cam_aktiv"] = True
+        if st.session_state.get("uv_cam_aktiv") and c_cam2.button("❌ Kamera bezárása", use_container_width=True, key="uv_btn_cam_off"):
+            st.session_state["uv_cam_aktiv"] = False
+            st.rerun()
+
+        if st.session_state.get("uv_cam_aktiv"):
+            kam_u = st.camera_input("📸 Készíts felvételt a kamerával:", key=f"ukam_{st.session_state['uv_cam_idx']}")
+            if kam_u:
+                su["fotok"].append({"nev": f"Helyszini_foto_{len(su['fotok'])+1}.jpg", "bytes": kam_u.getvalue()})
+                st.session_state["uv_cam_idx"] += 1
                 st.rerun()
+
         up_pics = st.file_uploader("🖼️ Képek kiválasztása galériából:", type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True, key="uv_gal_up")
         if up_pics:
+            st.session_state.setdefault("uv_latott_hash", set())
             uj_f = False
             for f_up in up_pics:
                 ru = f_up.getvalue()
@@ -154,6 +161,7 @@ def render_ugyfel_varazslo(su, prof, sb, km):
                     su["fotok"].append({"nev": f_up.name, "bytes": ru})
                     uj_f = True
             if uj_f: st.rerun()
+
         for idx_f, fk in enumerate(list(su["fotok"])):
             c1, c2 = st.columns([1.1, 1.9])
             c1.image(fk["bytes"], use_container_width=True)
@@ -163,6 +171,7 @@ def render_ugyfel_varazslo(su, prof, sb, km):
             b1.download_button("💾 Mentés", data=fk["bytes"], file_name=su["fotok"][idx_f]["nev"], mime="image/jpeg", use_container_width=True, key=f"uv_dl_{idx_f}")
             if b2.button("🗑️ Törlés", use_container_width=True, key=f"uv_del_{idx_f}"):
                 su["fotok"].pop(idx_f); st.rerun()
+
         p1, p2 = st.columns(2)
         if p1.button("⬅️ Előző lépés", use_container_width=True, key="uv_prev_3"): su["lepes"] = 2; st.rerun()
         if p2.button("Tovább a következő lépésre ➡️", type="primary", use_container_width=True, key="uv_next_3"): su["lepes"] = 4; st.rerun()

@@ -160,6 +160,14 @@ def _torzs_es_fiok_ment(u_adat, jelszo_nyers=""):
     _sb_put_json("rendszer/ugyfel_fiokok.json", fiokok)
     return uf_kod, j_hash
 
+if not st.session_state.get("elso_cam_engedely_kesz"):
+    st.markdown("<div class='kartya' style='text-align:center;'><h3 style='color:#FFD54F;margin-top:0;'>📸 Kamera jogosultság engedélyezése</h3><p style='color:#FFFFFF;'>Az alkalmazás első indításakor kérjük, engedélyezze a telefon kamerájának elérését, hogy a hibafotók azonnal elkészíthetők legyenek!</p></div>", unsafe_allow_html=True)
+    st.camera_input("📸 Kattintson az Engedélyezés gombra a felugró ablakban", key="start_cam_probe")
+    if st.button("✅ Kamera engedélyezve — Tovább az alkalmazásba", type="primary", use_container_width=True, key="btn_start_cam_ok"):
+        st.session_state["elso_cam_engedely_kesz"] = True
+        st.rerun()
+    st.stop()
+
 qp = st.query_params
 stored_uk = str(qp.get("uk", "")).strip().upper()
 stored_tk = str(qp.get("tk", "")).strip()
