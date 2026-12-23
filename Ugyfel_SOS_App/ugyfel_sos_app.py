@@ -362,13 +362,13 @@ if st.session_state["ugy_oldal"] == "sos_varazslo":
                 al_ut = _sb_put_bytes(f"csomagok/{ssz_elo}/alairas.png", su["alairas_bytes"], "image/png")
 
             # INTEGRACIO A KOZPONTI MENTETT DOKUMENTUMOK KOZE!
-            if sb and hasattr(km, "ugyfelek_betolt") and hasattr(km, "ugyfelek_ment"):
+            if sb and hasattr(km, "ugyfelek_betolt") and hasattr(km, "BUCKET_NEV"):
                 try:
                     tz = km.ugyfelek_betolt(sb); uk = su.get("ugyfel", {})
                     tc = f"{uk.get('irsz','')} {uk.get('varos','')}, {uk.get('utca','')}".strip(", ")
                     if uk.get("nev") and not any(str(x.get("nev","")).strip().lower()==str(uk.get("nev","")).strip().lower() and str(x.get("tel") or x.get("telefon","")).strip()==str(uk.get("tel","")).strip() for x in tz):
                         tz.append({"nev":uk.get("nev",""),"cim":tc,"irsz":uk.get("irsz",""),"varos":uk.get("varos",""),"utca":uk.get("utca",""),"telefon":uk.get("tel",""),"tel":uk.get("tel",""),"email":uk.get("email",""),"adoszam":uk.get("adoszam","")})
-                        km.ugyfelek_ment(sb, tz)
+                        sb.storage.from_(km.BUCKET_NEV).upload(f"rendszer/{km.UGYFELEK_FAJL}", json.dumps(tz, ensure_ascii=False, indent=2).encode("utf-8"), {"content-type":"application/json","x-upsert":"true"})
                 except Exception: pass
             if sb and hasattr(km, "csomag_hozzaad_vagy_frissit"):
                 km.csomag_hozzaad_vagy_frissit(sb, {
