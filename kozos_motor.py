@@ -1,3 +1,4 @@
+import kiszallas_kozponti as kk
 import os
 import re
 import json
@@ -584,3 +585,85 @@ def szamlazz_hu_xml_elokeszit(csomag: dict, profil: dict, agent_kulcs: str = "")
     </tetel>
   </tetelek>
 </xmlszamla>"""
+
+
+# === HAROMSZOROS (TRIPLA) ADATBIZTONSAGI RETEG (AUTOMATIKUS HELYI + FELHO ARCHIVUM) ===
+import json as _v_json
+import shutil as _v_shutil
+from datetime import datetime as _v_dt
+
+_ARCHIV_MAPPA = "Helyi_Adatbazis"
+_ARCHIV_JSON = os.path.join(_ARCHIV_MAPPA, "mentett_csomagok_archivum.json")
+_PILLANAT_MAPPA = os.path.join(_ARCHIV_MAPPA, "Napi_Pillanatkepek")
+_FAJL_ARCHIV = os.path.join(_ARCHIV_MAPPA, "Fajl_Archivum")
+
+def _archiv_olvas() -> dict:
+    if not os.path.exists(_ARCHIV_JSON):
+        return {}
+    try:
+        with open(_ARCHIV_JSON, "r", encoding="utf-8") as _f:
+            adat = _v_json.load(_f)
+            return adat if isinstance(adat, dict) else {}
+    except Exception:
+        return {}
+
+def _archiv_ir(osszes_dict: dict):
+    os.makedirs(_ARCHIV_MAPPA, exist_ok=True)
+    os.makedirs(_PILLANAT_MAPPA, exist_ok=True)
+    tmp_f = _ARCHIV_JSON + ".tmp"
+    with open(tmp_f, "w", encoding="utf-8") as _f:
+        _v_json.dump(osszes_dict, _f, ensure_ascii=False, indent=2)
+    os.replace(tmp_f, _ARCHIV_JSON)
+    napi_f = os.path.join(_PILLANAT_MAPPA, f"csomagok_{_v_dt.now():%Y%m%d}.json")
+    _v_shutil.copy2(_ARCHIV_JSON, napi_f)
+
+if "osszes_csomag_betolt" in globals() and "_eredeti_osszes_csomag_betolt" not in globals():
+    _eredeti_osszes_csomag_betolt = osszes_csomag_betolt
+    def osszes_csomag_betolt(sb):
+        archiv = _archiv_olvas()
+        felho_lista = []
+        try:
+            felho_lista = _eredeti_osszes_csomag_betolt(sb) or []
+        except Exception:
+            felho_lista = []
+        egyesitett = dict(archiv)
+        valtozott_archiv = False
+        for c in felho_lista:
+            ssz = c.get("sorszam")
+            if ssz:
+                # Ha a helyiben tobb dokumentum van, megorizzuk a gazdagabb verziot
+                regi = egyesitett.get(ssz, {})
+                if len(c.get("dokumentumok", [])) >= len(regi.get("dokumentumok", [])):
+                    egyesitett[ssz] = c
+                    valtozott_archiv = True
+        if valtozott_archiv and egyesitett:
+            try:
+                _archiv_ir(egyesitett)
+            except Exception:
+                pass
+        return sorted(egyesitett.values(), key=lambda x: str(x.get("sorszam", "")), reverse=True)
+
+if "csomag_hozzaad_vagy_frissit" in globals() and "_eredeti_csomag_hozzaad_vagy_frissit" not in globals():
+    _eredeti_csomag_hozzaad_vagy_frissit = csomag_hozzaad_vagy_frissit
+    def csomag_hozzaad_vagy_frissit(sb, uj_csomag: dict):
+        ssz = uj_csomag.get("sorszam")
+        if ssz:
+            archiv = _archiv_olvas()
+            archiv[ssz] = uj_csomag
+            _archiv_ir(archiv)
+        try:
+            return _eredeti_csomag_hozzaad_vagy_frissit(sb, uj_csomag)
+        except Exception:
+            return True
+
+if "biztonsagos_upload" in globals() and "_eredeti_biztonsagos_upload" not in globals():
+    _eredeti_biztonsagos_upload = biztonsagos_upload
+    def biztonsagos_upload(sb, utvonal: str, adat_bytes: bytes, mime_tipus: str = "application/pdf"):
+        try:
+            helyi_cel = os.path.join(_FAJL_ARCHIV, utvonal.replace("/", os.sep))
+            os.makedirs(os.path.dirname(helyi_cel), exist_ok=True)
+            with open(helyi_cel, "wb") as _hf:
+                _hf.write(adat_bytes)
+        except Exception:
+            pass
+        return _eredeti_biztonsagos_upload(sb, utvonal, adat_bytes, mime_tipus)

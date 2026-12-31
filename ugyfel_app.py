@@ -1,4 +1,12 @@
 # -*- coding: utf-8 -*-
+# --- AUTO_SYS_PATH_START ---
+import os as _os, sys as _sys
+_akt_dir = _os.path.dirname(_os.path.abspath(__file__))
+_szulo_dir = _os.path.dirname(_akt_dir)
+for _p in [_akt_dir, _szulo_dir]:
+    if _p and _p not in _sys.path:
+        _sys.path.insert(0, _p)
+# --- AUTO_SYS_PATH_END ---
 import base64
 import json
 import os
@@ -399,4 +407,3 @@ with m_chat:
             conn.commit()
             conn.close()
             st.rerun()
-
