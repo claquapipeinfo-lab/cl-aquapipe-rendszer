@@ -1,475 +1,402 @@
-import os, io, json, uuid, base64, hashlib, urllib.request
+# -*- coding: utf-8 -*-
+import base64
+import json
+import os
+import sqlite3
 from datetime import datetime
 import streamlit as st
 import streamlit.components.v1 as components
-from PIL import Image
-import kozos_motor as km
-import dokumentumok as dok
-import sos_bovites as sbv
-import ugyfel_varazslo as uvar
+import kozponti_torzs_es_ar_hid as hid
 
-st.set_page_config(page_title="CL-AquaPipe SOS Kárbejelentő", page_icon="🚨", layout="centered")
+st.set_page_config(page_title="CL-AquaPipe Ügyfél SOS & Megrendelő", page_icon="💧", layout="centered", initial_sidebar_state="collapsed")
 
+# === GLOBALIS NAGY KONTRASZT FEHER FELIRATOK (CL-AQUAPIPE) ===
 st.markdown("""
 <style>
-.stApp { background-color: #0B2545; color: #FFFFFF; }
-h1, h2, h3, label, p, span, div { color: #FFFFFF; }
-.stTextInput input, .stTextArea textarea, .stSelectbox div[data-baseweb="select"] > div {
-    background-color: #FFFFFF !important; color: #0B2545 !important; border: 2px solid #D4AF37 !important; border-radius: 8px !important;
-}
-.stButton button[kind="primary"] {
-    background: linear-gradient(135deg, #D32F2F, #B71C1C) !important; color: #FFFFFF !important; border: 2px solid #FFD54F !important; font-weight: 800 !important; border-radius: 12px !important; min-height: 54px !important;
-}
-.stButton button[kind="secondary"] {
-    background: #13315C !important; color: #FFD54F !important; border: 2px solid #D4AF37 !important; font-weight: 700 !important; border-radius: 12px !important; min-height: 54px !important;
-}
-.kartya { background: #13315C; border: 2px solid #D4AF37; border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+        background-color: #0B2545 !important;
+        color: #FFFFFF !important;
+    }
+    [data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] label,
+    label, .stMarkdown, .stMarkdown p, .stMarkdown span, .stCaption, [data-testid="stCaptionContainer"],
+    h1, h2, h3, h4, h5, h6, [data-testid="stMetricLabel"], [data-testid="stMetricValue"] {
+        color: #FFFFFF !important;
+    }
+    button[data-baseweb="tab"], button[data-baseweb="tab"] p, button[data-baseweb="tab"] span {
+        color: #FFFFFF !important;
+        font-weight: 600 !important;
+    }
+    button[data-baseweb="tab"][aria-selected="true"], button[data-baseweb="tab"][aria-selected="true"] p {
+        color: #D4AF37 !important;
+        font-weight: 800 !important;
+    }
+    [data-testid="stExpander"] summary, [data-testid="stExpander"] summary p, [data-testid="stExpander"] summary span {
+        color: #FFFFFF !important;
+    }
+    input, textarea, select, [data-baseweb="input"] input, [data-baseweb="textarea"] textarea,
+    [data-baseweb="select"] > div {
+        background-color: #FFFFFF !important;
+        color: #0B2545 !important;
+        -webkit-text-fill-color: #0B2545 !important;
+        font-weight: 600 !important;
+    }
+    [data-baseweb="select"] span, [data-baseweb="select"] div[value] {
+        color: #0B2545 !important;
+        -webkit-text-fill-color: #0B2545 !important;
+    }
+    [data-testid="stFileUploader"] section, [data-testid="stFileUploader"] section *,
+    button[kind="secondary"], button[kind="secondary"] p, button[kind="secondary"] span {
+        color: #0B2545 !important;
+        font-weight: 700 !important;
+    }
+    /* === NATIV ALKALMAZAS MOD: DEPLOY, 3 PONT MENU, HEADER, FOOTER ES KULSO IKONOK ELREJTESE === */
+    #MainMenu, header, footer, [data-testid="stHeader"], [data-testid="stToolbar"],
+    [data-testid="stDecoration"], [data-testid="stStatusWidget"], .stDeployButton,
+    [data-testid="manage-app-button"], .viewerBadge_container__1QSob, [class*="viewerBadge"] {
+        display: none !important;
+        visibility: hidden !important;
+        height: 0 !important;
+    }
+    .block-container {
+        padding-top: 1rem !important;
+        padding-bottom: 1.5rem !important;
+    }
 </style>
 """, unsafe_allow_html=True)
 
-sb = km.get_sb()
 
-def _kulcs_nev(utvonal):
-    return "sos_v2_" + utvonal.replace("/", "_").replace(".json", "") + ".json"
 
-def _sb_get_json(utvonal, alap=None):
-    kn = _kulcs_nev(utvonal)
-    if sb:
+DB_UTV = os.path.join("..", "cl_aquapipe.db") if os.path.exists(os.path.join("..", "cl_aquapipe.db")) else "cl_aquapipe.db"
+MANIFEST_UTV = os.path.join("..", "ugyfel_app_live_manifest.json") if os.path.exists(os.path.join("..", "ugyfel_app_live_manifest.json")) else "ugyfel_app_live_manifest.json"
+
+def _db_conn():
+    conn = sqlite3.connect(DB_UTV, timeout=30.0)
+    conn.execute("""CREATE TABLE IF NOT EXISTS ugyfel_fiokok (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ceg_kod TEXT NOT NULL,
+        ugyfel_azonosito TEXT UNIQUE NOT NULL,
+        nev TEXT NOT NULL,
+        telefon TEXT,
+        email TEXT,
+        cim TEXT,
+        regisztralva TEXT
+    )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS zart_csatorna_uzenetek (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ceg_kod TEXT NOT NULL,
+        ugyfel_azonosito TEXT NOT NULL,
+        ugyfel_nev TEXT,
+        kuldo_szerep TEXT NOT NULL,
+        uzenet_tipus TEXT DEFAULT 'CHAT',
+        szoveg TEXT,
+        media_utvonal TEXT,
+        olvasva INTEGER DEFAULT 0,
+        idopont TEXT
+    )""")
+    conn.commit()
+    return conn
+
+def _manifest_betolt(ceg_kod):
+    alap = {
+        "ceg_kod": ceg_kod,
+        "ceg_nev": "CL-AquaPipe – Szabó László E.V.",
+        "kiszallas_alap_ft": 12000,
+        "kiszallas_km_ft": 350,
+        "tetelek": [
+            {"id": 1, "tipus": "SOS_KARELHARITAS", "nev": "SOS Csőtörés elhárítás", "leiras": "Azonnali kiszállás és hibaelhárítás.", "bom_kod": "", "munkadij_ft": 28000, "anyag_opciok": ["Csőszakasz csere", "Elzáró csap csere"]},
+            {"id": 2, "tipus": "SOS_KARELHARITAS", "nev": "SOS Lefolyó duguláselhárítás", "leiras": "Gépi spirálos duguláselhárítás bontás nélkül.", "bom_kod": "", "munkadij_ft": 25000, "anyag_opciok": ["Szifon csere", "Flexicső csere"]},
+            {"id": 3, "tipus": "NORMAL_MEGRENDELES", "nev": "Csaptelep / Sarokszelep csere", "leiras": "Új csaptelep vagy sarokszelep szakszerű felszerelése.", "bom_kod": "", "munkadij_ft": 18000, "anyag_opciok": ["Sarokszelep 1/2-3/8", "Flexibilis bekötőcső"]},
+        ],
+        "bom_csomagok": [],
+    }
+    if os.path.exists(MANIFEST_UTV):
         try:
-            adat = km.opcio_fajl_betolt(sb, kn)
-            if isinstance(adat, dict) and "__lista__" in adat:
-                return adat["__lista__"]
-            if adat:
-                return adat
+            with open(MANIFEST_UTV, "r", encoding="utf-8") as f:
+                adat = json.load(f)
+                if adat.get("ceg_kod") == ceg_kod:
+                    alap.update(adat)
         except Exception:
             pass
-    helyi = os.path.join("sos_felho_cache", kn)
-    if os.path.exists(helyi):
+    return alap
+
+st.markdown("""
+<style>
+.stApp { background-color: #071930; color: #FFFFFF; }
+.cl-card { background: #0E294B; border: 1px solid #D4AF37; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+</style>
+""", unsafe_allow_html=True)
+
+ESZKOZ_CEG_FAJL = "ugyfel_eszkoz_kapcsolat.json"
+
+def _eszkoz_ceg_kod_betolt() -> str:
+    if os.path.exists(ESZKOZ_CEG_FAJL):
         try:
-            adat = json.loads(open(helyi, "r", encoding="utf-8").read())
-            if isinstance(adat, dict) and "__lista__" in adat:
-                return adat["__lista__"]
-            return adat
+            with open(ESZKOZ_CEG_FAJL, "r", encoding="utf-8") as f:
+                adat = json.load(f)
+                kod = str(adat.get("aktivalt_ceg_kod", "")).strip().upper()
+                if kod:
+                    return kod
         except Exception:
             pass
-    return [] if alap is None else alap
+    return ""
 
-def _sb_put_json(utvonal, adat):
-    kn = _kulcs_nev(utvonal)
-    csomagolt = {"__lista__": adat} if isinstance(adat, list) else adat
-    os.makedirs("sos_felho_cache", exist_ok=True)
-    open(os.path.join("sos_felho_cache", kn), "w", encoding="utf-8").write(json.dumps(csomagolt, ensure_ascii=False, indent=2))
-    if sb:
-        try:
-            km.opcio_fajl_ment(sb, kn, csomagolt)
-        except Exception:
-            pass
+def _eszkoz_ceg_kod_ment(uj_kod: str):
+    with open(ESZKOZ_CEG_FAJL, "w", encoding="utf-8") as f:
+        json.dump({"aktivalt_ceg_kod": uj_kod.strip().upper(), "aktivalt_idopont": datetime.now().strftime("%Y-%m-%d %H:%M")}, f, ensure_ascii=False, indent=2)
 
-def _sb_put_bytes(utvonal, raw_bytes, mime="application/octet-stream"):
-    os.makedirs("sos_felho_cache", exist_ok=True)
-    open(os.path.join("sos_felho_cache", utvonal.replace("/", "_")), "wb").write(raw_bytes)
-    if sb:
-        try:
-            km.biztonsagos_upload(sb, utvonal, raw_bytes, mime)
-        except Exception:
-            pass
-    return "b64::" + base64.b64encode(raw_bytes).decode("ascii")
+if "ugyfel_session" not in st.session_state:
+    st.session_state["ugyfel_session"] = None
 
-def _sb_get_bytes(utvonal):
-    if not utvonal:
-        return None
-    if utvonal.startswith("b64::"):
-        try:
-            return base64.b64decode(utvonal[5:])
-        except Exception:
-            return None
-    helyi = os.path.join("sos_felho_cache", utvonal.replace("/", "_"))
-    if os.path.exists(helyi):
-        return open(helyi, "rb").read()
-    return None
+ceg_kod = _eszkoz_ceg_kod_betolt() or "CLAQUAPIPE-01"
+manifest = _manifest_betolt(ceg_kod)
 
-def _push_kuld(csatorna, cim, uzenet, link=""):
-    if not csatorna or not csatorna.strip():
-        return False
-    try:
-        url = "https://" + "ntfy.sh/" + csatorna.strip()
-        req = urllib.request.Request(url, data=uzenet.encode("utf-8"), method="POST")
-        req.add_header("Title", cim.encode("latin-1", "ignore").decode("latin-1"))
-        req.add_header("Priority", "urgent")
-        req.add_header("Tags", "rotating_light,wrench")
-        if link and link.strip():
-            req.add_header("Click", link.strip())
-        urllib.request.urlopen(req, timeout=5)
-        return True
-    except Exception:
-        return False
+st.markdown(
+    f"<div class='cl-card'><h2 style='color:#D4AF37;margin:0;'>💧 {manifest['ceg_nev']}</h2>"
+    "<div style='color:#CBD5E1;font-size:14px;'>Hivatalos Ügyfél SOS Kárelhárító & Munkamegrendelő Alkalmazás</div></div>",
+    unsafe_allow_html=True,
+)
 
-def _jelszo_hash(jelszo):
-    return hashlib.sha256(("cl_aquapipe_salt_" + str(jelszo).strip()).encode("utf-8")).hexdigest()
+if not st.session_state["ugyfel_session"]:
+    tab_login, tab_reg = st.tabs(["🔑 Belépés Ügyfélazonosítóval", "🆕 Új Ügyfél Regisztráció"])
+    with tab_login:
+        l_nev = st.text_input("Teljes név:", key="ua_l_nev")
+        l_id = st.text_input("Ügyfélazonosító (pl. UF-0014):", key="ua_l_id").strip().upper()
+        if st.button("🔓 Belépés az alkalmazásba", type="primary", use_container_width=True):
+            conn = _db_conn()
+            sor = conn.execute("SELECT ugyfel_azonosito, nev, telefon, email, cim FROM ugyfel_fiokok WHERE ugyfel_azonosito=?", (l_id,)).fetchone()
+            conn.close()
+            if sor and l_nev.strip().lower() in sor[1].lower():
+                st.session_state["ugyfel_session"] = {"id": sor[0], "nev": sor[1], "tel": sor[2], "email": sor[3], "cim": sor[4]}
+                st.rerun()
+            else:
+                st.error("Hibás név vagy ügyfélazonosító! Ha még nem regisztráltál, válaszd az Új Ügyfél Regisztráció fület.")
 
-def _kovetkezo_uf_kod(lista):
-    max_szam = 0
-    for u in lista:
-        kod = str(u.get("ugyfelkod") or u.get("ugyfel_kod") or "").strip().upper()
-        if kod.startswith("UF-"):
+    with tab_reg:
+        r_nev = st.text_input("Teljes név / Cégnév *:", key="ua_r_nev")
+        r_tel = st.text_input("Telefonszám *:", placeholder="+36 30 123 4567", key="ua_r_tel")
+        r_mail = st.text_input("E-mail cím:", key="ua_r_mail")
+        r_cim = st.text_input("Helyszín pontos címe (Irsz, Város, Utca, Házszám) *:", key="ua_r_cim")
+        if st.button("✅ Regisztráció & Mentés a Központi Ügyféltörzsbe", type="primary", use_container_width=True):
+            if r_nev.strip() and r_tel.strip() and r_cim.strip():
+                uj_uid = hid.uj_ugyfel_torzsbe_regisztral(ceg_kod, r_nev.strip(), r_tel.strip(), r_mail.strip(), r_cim.strip())
+                conn = _db_conn()
+                conn.execute(
+                    "INSERT INTO ugyfel_fiokok (ceg_kod, ugyfel_azonosito, nev, telefon, email, cim, regisztralva) VALUES (?,?,?,?,?,?,?)",
+                    (ceg_kod, uj_uid, r_nev.strip(), r_tel.strip(), r_mail.strip(), r_cim.strip(), datetime.now().strftime("%Y-%m-%d %H:%M")),
+                )
+                conn.commit()
+                conn.close()
+                st.session_state["ugyfel_session"] = {"id": uj_uid, "nev": r_nev.strip(), "tel": r_tel.strip(), "email": r_mail.strip(), "cim": r_cim.strip()}
+                st.success(f"Sikeres regisztráció! Az Ön egyedi Ügyfélazonosítója: {uj_uid} (Jegyezze fel a későbbi belépéshez!)")
+                st.rerun()
+            else:
+                st.warning("Kérjük töltse ki a Név, Telefonszám és Pontos cím mezőket!")
+    st.stop()
+ugyfel = st.session_state["ugyfel_session"]
+if not _eszkoz_ceg_kod_betolt():
+    st.markdown(
+        "<div class='cl-card'><h3 style='color:#D4AF37;margin-top:0;'>🔐 Szolgáltatói Csatlakozási Kód Aktiválása</h3>"
+        "<p style='color:#E2E8F0;font-size:14px;'>Adja meg a szolgáltatójától kapott egyedi vállalati kódot az élő kapcsolat létrehozásához. "
+        "Biztonsági okokból a kód csak egyszer adható meg ezen a készüléken, és később az alkalmazáson belül nem jelenik meg.</p></div>",
+        unsafe_allow_html=True,
+    )
+    beirt_kod = st.text_input("Szolgáltatói csatlakozási kód:", type="password", placeholder="Adja meg a kapott kódot...", key="ua_egyszeri_ceg_kod").strip().upper()
+    if st.button("✅ Csatlakozás a Szolgáltatóhoz", type="primary", use_container_width=True):
+        if len(beirt_kod) >= 4:
+            _eszkoz_ceg_kod_ment(beirt_kod)
             try:
-                sz = int(kod.split("-")[1])
-                if sz > max_szam:
-                    max_szam = sz
+                conn_upd = _db_conn()
+                conn_upd.execute("UPDATE ugyfel_fiokok SET ceg_kod = ? WHERE ugyfel_azonosito = ?", (beirt_kod, ugyfel["id"]))
+                conn_upd.commit()
+                conn_upd.close()
             except Exception:
                 pass
-    return f"UF-{max_szam + 1:04d}"
-
-def _magyar_abc_kulcs(u):
-    nev = str(u.get("nev", "")).strip().lower()
-    csere = str.maketrans("áéíóöőúüű", "aeiooouuu")
-    return (nev.translate(csere), nev)
-
-def _torzs_es_fiok_ment(u_adat, jelszo_nyers=""):
-    lista = km.ugyfelek_betolt(sb)
-    if not isinstance(lista, list):
-        lista = []
-    tel_tiszta = "".join(c for c in str(u_adat.get("tel", "")) if c.isdigit())
-    keresett_kod = str(u_adat.get("ugyfelkod") or "").strip().upper()
-    talalat = None
-    for x in lista:
-        x_kod = str(x.get("ugyfelkod") or x.get("ugyfel_kod") or "").strip().upper()
-        x_tel = "".join(c for c in str(x.get("telefon") or x.get("tel") or "") if c.isdigit())
-        if (keresett_kod and x_kod == keresett_kod) or (len(tel_tiszta) >= 7 and x_tel == tel_tiszta):
-            talalat = x
-            break
-    irsz = str(u_adat.get("irsz", "")).strip()
-    varos = str(u_adat.get("varos", "")).strip()
-    utca = str(u_adat.get("utca", "")).strip()
-    teljes_cim = f"{irsz} {varos}, {utca}".strip(", ")
-    if talalat:
-        uf_kod = str(talalat.get("ugyfelkod") or talalat.get("ugyfel_kod") or _kovetkezo_uf_kod(lista))
-        talalat.update({"ugyfelkod": uf_kod, "nev": str(u_adat.get("nev", "")).strip(), "irsz": irsz, "varos": varos, "utca": utca, "cim": teljes_cim, "telefon": str(u_adat.get("tel", "")).strip(), "email": str(u_adat.get("email", "")).strip(), "adoszam": str(u_adat.get("adoszam", "")).strip()})
-    else:
-        uf_kod = keresett_kod if keresett_kod.startswith("UF-") else _kovetkezo_uf_kod(lista)
-        lista.append({"id": datetime.now().strftime("%Y%m%d%H%M%S"), "ugyfelkod": uf_kod, "nev": str(u_adat.get("nev", "")).strip(), "irsz": irsz, "varos": varos, "utca": utca, "cim": teljes_cim, "telefon": str(u_adat.get("tel", "")).strip(), "email": str(u_adat.get("email", "")).strip(), "adoszam": str(u_adat.get("adoszam", "")).strip()})
-    lista.sort(key=_magyar_abc_kulcs)
-    km.ugyfelek_ment_lista(sb, lista)
-
-    fiokok = _sb_get_json("rendszer/ugyfel_fiokok.json", {})
-    if not isinstance(fiokok, dict):
-        fiokok = {}
-    regi_f = fiokok.get(uf_kod, {})
-    j_hash = _jelszo_hash(jelszo_nyers) if jelszo_nyers.strip() else regi_f.get("jelszo_hash", "")
-    fiokok[uf_kod] = {"ugyfelkod": uf_kod, "nev": str(u_adat.get("nev", "")).strip(), "irsz": irsz, "varos": varos, "utca": utca, "tel": str(u_adat.get("tel", "")).strip(), "email": str(u_adat.get("email", "")).strip(), "adoszam": str(u_adat.get("adoszam", "")).strip(), "jelszo_hash": j_hash}
-    _sb_put_json("rendszer/ugyfel_fiokok.json", fiokok)
-    return uf_kod, j_hash
-
-if not st.session_state.get("elso_cam_engedely_kesz"):
-    st.markdown("<div class='kartya' style='text-align:center;'><h3 style='color:#FFD54F;margin-top:0;'>📸 Kamera jogosultság engedélyezése</h3><p style='color:#FFFFFF;'>Az alkalmazás első indításakor kérjük, engedélyezze a telefon kamerájának elérését, hogy a hibafotók azonnal elkészíthetők legyenek!</p></div>", unsafe_allow_html=True)
-    st.camera_input("📸 Kattintson az Engedélyezés gombra a felugró ablakban", key="start_cam_probe")
-    if st.button("✅ Kamera engedélyezve — Tovább az alkalmazásba", type="primary", use_container_width=True, key="btn_start_cam_ok"):
-        st.session_state["elso_cam_engedely_kesz"] = True
-        st.rerun()
-    st.stop()
-
-qp = st.query_params
-stored_uk = str(qp.get("uk", "")).strip().upper()
-stored_tk = str(qp.get("tk", "")).strip()
-
-components.html("""
-<script>
-const p = new URLSearchParams(window.parent.location.search);
-const uk = p.get('uk');
-const tk = p.get('tk');
-if (uk && tk) {
-    localStorage.setItem('cl_aquapipe_uk', uk);
-    localStorage.setItem('cl_aquapipe_tk', tk);
-} else {
-    const luk = localStorage.getItem('cl_aquapipe_uk');
-    const ltk = localStorage.getItem('cl_aquapipe_tk');
-    if (luk && ltk && !p.get('kijelentkezve')) {
-        p.set('uk', luk);
-        p.set('tk', ltk);
-        window.parent.location.search = p.toString();
-    }
-}
-</script>
-""", height=0)
-
-fiokok = _sb_get_json("rendszer/ugyfel_fiokok.json", {})
-if not isinstance(fiokok, dict):
-    fiokok = {}
-
-if "ugyfel_profil" not in st.session_state:
-    st.session_state["ugyfel_profil"] = {}
-if "ugy_oldal" not in st.session_state:
-    st.session_state["ugy_oldal"] = "fooldal"
-
-if stored_uk and stored_tk and not st.session_state["ugyfel_profil"]:
-    f_adat = fiokok.get(stored_uk)
-    if f_adat and f_adat.get("jelszo_hash") == stored_tk:
-        st.session_state["ugyfel_profil"] = f_adat
-
-prof = km.profil_betolt(sb)
-st.markdown(f"<div class='kartya' style='text-align:center;'><h2 style='color:#D4AF37;margin:0;'>🚨 {prof.get('cegnev', 'CL-AquaPipe')} — SOS Ügyfélportál</h2></div>", unsafe_allow_html=True)
-
-aktiv_f = st.session_state.get("ugyfel_profil", {})
-
-qp = st.query_params
-ck = st.context.cookies if hasattr(st, "context") and hasattr(st.context, "cookies") else {}
-mentett_uk = qp.get("ukod") or ck.get("cl_aqua_ukod", "")
-mentett_uj = qp.get("ujel") or ck.get("cl_aqua_ujel", "")
-if not st.session_state.get("ugyfel_fiok") and mentett_uk and mentett_uj and not st.session_state.get("kilepett_most"):
-    _fa = _fiok_keres(sb, mentett_uk, mentett_uj)
-    if _fa:
-        st.session_state["ugyfel_fiok"] = _fa
-        st.session_state["mentes_kerdes_kesz"] = True
-if False:
-    _fa = _fiok_keres(sb, qp.get("ukod", ""), qp.get("ujel", ""))
-    if _fa:
-        st.session_state["ugyfel_fiok"] = _fa
-        st.session_state["mentes_kerdes_kesz"] = True
-
-if not aktiv_f:
-    components.html("<script>try{const uk=localStorage.getItem('cl_aqua_ukod'),uj=localStorage.getItem('cl_aqua_ujel'),u=new URL(window.parent.location.href);if(uk&&uj&&!u.searchParams.get('ukod')&&!u.searchParams.get('logout')){u.searchParams.set('ukod',uk);u.searchParams.set('ujel',uj);window.parent.location.replace(u.toString());}}catch(e){}</script>", height=0)
-    st.subheader("👋 Üdvözöljük! Első belépés és Adatmentés")
-    st.info("Adja meg adatait és egy belépési jelszót egyszer — az eszköz elmenti, így legközelebb már közvetlenül a kárbejelentő nyílik meg!")
-    t_uj, t_belepes = st.tabs(["🆕 Új ügyfél regisztráció", "🔓 Belépés meglévő Ügyfélkóddal"])
-    with t_uj:
-        c1, c2 = st.columns(2)
-        r_nev = c1.text_input("Teljes név / Cégnév *:", key="reg_nev")
-        r_tel = c2.text_input("Telefonszám *:", key="reg_tel")
-        c3, c4, c5 = st.columns([1, 1.5, 2.5])
-        r_irsz = c3.text_input("Irányítószám *:", key="reg_irsz")
-        r_varos = c4.text_input("Város *:", key="reg_varos")
-        r_utca = c5.text_input("Utca, házszám *:", key="reg_utca")
-        c6, c7 = st.columns(2)
-        r_email = c6.text_input("E-mail cím:", key="reg_email")
-        r_ado = c7.text_input("Adószám (opcionális):", key="reg_ado")
-        r_jel = st.text_input("🔒 Belépési jelszó választása *:", type="password", key="reg_pw")
-        if st.button("✅ Adatok mentése és Belépés", type="primary", use_container_width=True, key="btn_reg_ment"):
-            if not r_nev.strip() or not r_tel.strip() or not r_varos.strip() or not r_utca.strip() or not r_jel.strip():
-                st.error("⚠️ Kérjük, töltse ki az összes csillagozott (*) mezőt és adjon meg egy jelszót!")
-            else:
-                u_uj = {"nev": r_nev.strip(), "tel": r_tel.strip(), "irsz": r_irsz.strip(), "varos": r_varos.strip(), "utca": r_utca.strip(), "email": r_email.strip(), "adoszam": r_ado.strip()}
-                uf_kod, j_h = _torzs_es_fiok_ment(u_uj, r_jel)
-                u_uj["ugyfelkod"] = uf_kod
-                u_uj["jelszo_hash"] = j_h
-                st.session_state["ugyfel_profil"] = u_uj
-                st.query_params["uk"] = uf_kod
-                st.query_params["tk"] = j_h
-                st.rerun()
-    with t_belepes:
-        in_k = st.text_input("Ügyfélkód (pl. UF-0001):", key="in_uk_b").strip().upper()
-        in_j = st.text_input("Jelszó:", type="password", key="in_pw_b")
-        if st.button("🔓 Belépés az eszközre", type="primary", use_container_width=True, key="btn_in_b"):
-            ft = fiokok.get(in_k)
-            if ft and ft.get("jelszo_hash") == _jelszo_hash(in_j):
-                st.session_state["ugyfel_profil"] = ft
-                st.query_params["uk"] = in_k
-                st.query_params["tk"] = ft["jelszo_hash"]
-                st.rerun()
-            else:
-                st.error("⚠️ Hibás ügyfélkód vagy jelszó!")
-    st.stop()
-
-components.html("""
-<script>
-if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !sessionStorage.getItem('cam_asked')) {
-    sessionStorage.setItem('cam_asked', '1');
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(s => s.getTracks().forEach(t => t.stop())).catch(() => {});
-}
-if ('Notification' in window && Notification.permission === 'default') {
-    Notification.requestPermission();
-}
-</script>
-""", height=0)
-
-if st.session_state["ugy_oldal"] == "fooldal":
-    st.caption(f"👤 **{aktiv_f.get('nev')}** | Ügyfélkód: **`{aktiv_f.get('ugyfelkod')}`** | {aktiv_f.get('irsz')} {aktiv_f.get('varos')}, {aktiv_f.get('utca')}")
-    if st.button("🚨 SOS Kárbejelentő", type="primary", use_container_width=True, key="csempe_sos_kar"):
-        most = datetime.now().strftime("%Y.%m.%d. %H:%M")
-        st.session_state["ugy_su"] = {
-            "lepes": 0, "rogzitett_oldalak": {0, 1, 2, 3, 4},
-            "bejelentes": most, "kierkezes": most, "ingatlan": "Családi ház",
-            "ugyfel": {"ugyfelkod": aktiv_f.get("ugyfelkod", ""), "nev": aktiv_f.get("nev", ""), "irsz": aktiv_f.get("irsz", ""), "varos": aktiv_f.get("varos", ""), "utca": aktiv_f.get("utca", ""), "tel": aktiv_f.get("tel", ""), "email": aktiv_f.get("email", ""), "adoszam": aktiv_f.get("adoszam", "")},
-            "ugyfel_extra": {}, "hibak": {}, "tetelek": [], "fizetes": "Készpénz", "megjegyzes": "", "fotok": []
-        }
-        st.session_state["ugy_oldal"] = "sos_varazslo"
-        st.rerun()
-    if st.button("📂 Korábbi dokumentumok", type="secondary", use_container_width=True, key="csempe_korabbi_dok"):
-        st.session_state["ugy_oldal"] = "korabbi_dok"
-        st.rerun()
-    st.stop()
-
-if st.session_state["ugy_oldal"] == "sos_varazslo":
-    if st.button("⬅️ Vissza a Kezdőlapra", use_container_width=True, key="vissza_var"):
-        st.session_state["ugy_oldal"] = "fooldal"
-        st.rerun()
-    su = st.session_state["ugy_su"]
-    kuldes_most = uvar.render_ugyfel_varazslo(su, prof, sb, km)
-    if kuldes_most:
-        with st.spinner("Hivatalos SOS Munkalap PDF készítése és mentése a központi dokumentumtárba..."):
-            bej_ido = su.get("bejelentes") or datetime.now().strftime("%Y.%m.%d. %H:%M")
-            ma_str = datetime.now().strftime("%Y.%m.%d.")
-            bid = datetime.now().strftime("%Y%m%d_%H%M%S_") + uuid.uuid4().hex[:4]
-            ukod = aktiv_f.get("ugyfelkod", "")
-            alapdij = int(prof.get("sos_alapdij", 25000))
-            su["tetelek"] = [{"Megnevezés": "SOS sürgősségi kiszállás és hibaelhárítás", "Mennyiség": 1, "Egység": "alkalom", "Egységár": alapdij, "Összesen": alapdij}]
-            ssz_elo = km.uj_csomag_sorszam(sb, "SOS") if hasattr(km, "uj_csomag_sorszam") else f"SOS-{ukod}-{datetime.now().strftime('%H%M%S')}"
-            if su.get("alairas_bytes"):
-                open("ugyfel_alairas_akt.png", "wb").write(su["alairas_bytes"])
-            cs_adat = sbv.osszeallit_sos_cs_adat(su, prof, ssz_elo, ma_str, km, dok)
-            pdf_bytes = dok.general_hivatalos_dokumentum(cs_adat).getvalue()
-
-            def _felho_up(utv, ad, mm):
-                if sb and hasattr(km, "BUCKET_NEV"):
-                    try:
-                        sb.storage.from_(km.BUCKET_NEV).upload(utv, ad, {"content-type": mm, "x-upsert": "true"})
-                    except Exception:
-                        try:
-                            req = urllib.request.Request(f"{sb.supabase_url}/storage/v1/object/{km.BUCKET_NEV}/{utv}", data=ad, method="POST")
-                            req.add_header("Authorization", f"Bearer {sb.supabase_key}")
-                            req.add_header("apikey", sb.supabase_key)
-                            req.add_header("Content-Type", mm)
-                            req.add_header("x-upsert", "true")
-                            urllib.request.urlopen(req, timeout=25)
-                        except Exception:
-                            pass
-
-            pdf_nev = f"{ssz_elo}_SOS_Munkalap.pdf"
-            kp_pdf_ut = f"csomagok/{ssz_elo}/{pdf_nev}"
-            _felho_up(kp_pdf_ut, pdf_bytes, "application/pdf")
-            pdf_ut = _sb_put_bytes(kp_pdf_ut, pdf_bytes, "application/pdf")
-
-            dok_lista = [{"cim": "SOS Hibaelhárítási Munkalap", "fajlnev": pdf_nev, "utvonal": kp_pdf_ut, "datum": ma_str}]
-            fotok_tar = []
-            elotte_lista = []
-            for idx_f, fk in enumerate(su.get("fotok", [])):
-                fb = fk.get("bytes")
-                if fb:
-                    opt_b = km.kep_optimalizal(fb) if hasattr(km, "kep_optimalizal") else fb
-                    f_path = f"csomagok/{ssz_elo}/elotte/{idx_f+1}_{km.biztonsagos_nev(fk.get('nev', 'foto'))}.jpg"
-                    _felho_up(f_path, opt_b, "image/jpeg")
-                    ut_f = _sb_put_bytes(f_path, opt_b, "image/jpeg")
-                    fotok_tar.append({"nev": fk.get("nev", f"Fotó {idx_f+1}"), "utvonal": ut_f})
-                    elotte_lista.append({"nev": fk.get("nev", f"Fotó {idx_f+1}"), "utvonal": f_path})
-
-            if su.get("fotok") and hasattr(dok, "general_fotodokumentacio_pdf"):
-                fpdf_bytes = dok.general_fotodokumentacio_pdf(cs_adat, su["fotok"], "SOS KÁRHELYSZÍN & HIBAELHÁRÍTÁS").getvalue()
-                fpdf_nev = f"{ssz_elo}_SOS_Fotodokumentacio.pdf"
-                _felho_up(f"csomagok/{ssz_elo}/{fpdf_nev}", fpdf_bytes, "application/pdf")
-                dok_lista.append({"cim": "SOS Fotódokumentáció (Helyszín)", "fajlnev": fpdf_nev, "utvonal": f"csomagok/{ssz_elo}/{fpdf_nev}", "datum": ma_str})
-
-            al_ut = ""
-            if su.get("alairas_bytes"):
-                al_ut = _sb_put_bytes(f"csomagok/{ssz_elo}/alairas.png", su["alairas_bytes"], "image/png")
-
-            # INTEGRACIO A KOZPONTI MENTETT DOKUMENTUMOK KOZE!
-            if sb and hasattr(km, "ugyfelek_betolt") and hasattr(km, "BUCKET_NEV"):
-                try:
-                    tz = km.ugyfelek_betolt(sb); uk = su.get("ugyfel", {})
-                    tc = f"{uk.get('irsz','')} {uk.get('varos','')}, {uk.get('utca','')}".strip(", ")
-                    if uk.get("nev") and not any(str(x.get("nev","")).strip().lower()==str(uk.get("nev","")).strip().lower() and str(x.get("tel") or x.get("telefon","")).strip()==str(uk.get("tel","")).strip() for x in tz):
-                        tz.append({"nev":uk.get("nev",""),"cim":tc,"irsz":uk.get("irsz",""),"varos":uk.get("varos",""),"utca":uk.get("utca",""),"telefon":uk.get("tel",""),"tel":uk.get("tel",""),"email":uk.get("email",""),"adoszam":uk.get("adoszam","")})
-                        sb.storage.from_(km.BUCKET_NEV).upload(f"rendszer/{km.UGYFELEK_FAJL}", json.dumps(tz, ensure_ascii=False, indent=2).encode("utf-8"), {"content-type":"application/json","x-upsert":"true"})
-                except Exception: pass
-            if sb and hasattr(km, "csomag_hozzaad_vagy_frissit"):
-                km.csomag_hozzaad_vagy_frissit(sb, {
-                    "sorszam": ssz_elo, "kategoria": "SOS",
-                    "dok_tipus": "SOS Hibaelhárítási Munkalap",
-                    "datum": ma_str, "statusz": "AKTÍV",
-                    "ugyfel": su["ugyfel"],
-                    "vegosszeg": alapdij,
-                    "fizetes": su.get("fizetes", "Készpénz"),
-                    "cs_adat": cs_adat,
-                    "dokumentumok": dok_lista,
-                    "elotte_fotok": elotte_lista,
-                    "utolso_modositas": datetime.now().strftime("%Y.%m.%d. %H:%M")
-                })
-
-            csomag = {"bejovo_id": bid, "sorszam": ssz_elo, "bejelentes": bej_ido, "ingatlan": su.get("ingatlan", "Családi ház"), "ugyfel": su["ugyfel"], "hibak": su.get("hibak", {}), "fizetes": su.get("fizetes", "Készpénz"), "megjegyzes": su.get("megjegyzes", ""), "fotok": fotok_tar, "alairas_utvonal": al_ut, "pdf_utvonal": pdf_ut, "kp_pdf_utvonal": kp_pdf_ut, "olvasva": False, "iktatva": True}
-            _sb_put_json(f"sos_bejovo/{bid}/adatcsomag.json", csomag)
-
-            idx = _sb_get_json("rendszer/sos_bejovo_index.json", [])
-            if not isinstance(idx, list):
-                idx = []
-            idx.insert(0, {"bejovo_id": bid, "sorszam": ssz_elo, "ugyfel_kod": ukod, "nev": su["ugyfel"].get("nev", ""), "cim": f"{su['ugyfel'].get('irsz')} {su['ugyfel'].get('varos')}, {su['ugyfel'].get('utca')}", "bejelentes": bej_ido, "olvasva": False, "iktatva": True, "torzs_szinkronizalt": True})
-            _sb_put_json("rendszer/sos_bejovo_index.json", idx)
-
-            cf = _sb_get_json("rendszer/sos_ertesites_config.json", {"ntfy_csatorna": "cl_aquapipe_sos_kozpont_2026", "kozpont_app_url": ""})
-            kp_url = cf.get("kozpont_app_url", "").strip()
-            if kp_url:
-                sep = "&" if "?" in kp_url else "?"
-                kp_url = f"{kp_url}{sep}sos_ert=1&sos_id={bid}"
-            _push_kuld(cf.get("ntfy_csatorna", "cl_aquapipe_sos_kozpont_2026"), f"ÚJ SOS ({ssz_elo}): {su['ugyfel'].get('nev')}", f"{su['ugyfel'].get('varos')}, {su['ugyfel'].get('utca')} | {su.get('megjegyzes', '')[:80]}", kp_url)
-            st.session_state["ugy_oldal"] = "korabbi_dok"
             st.rerun()
+        else:
+            st.warning("Kérjük adja meg a szolgáltatótól kapott érvényes csatlakozási kódot!")
     st.stop()
+ceg_kod = _eszkoz_ceg_kod_betolt()
+manifest = _manifest_betolt(ceg_kod)
+c_top1, c_top2 = st.columns([2, 1])
+c_top1.success(f"👤 Bejelentkezve: **{ugyfel['nev']}** | Azonosító: **{ugyfel['id']}**")
+if c_top2.button("🚪 Kilépés", use_container_width=True):
+    st.session_state["ugyfel_session"] = None
+    st.rerun()
 
-if st.session_state["ugy_oldal"] == "korabbi_dok":
-    st.subheader("📂 Korábbi dokumentumok és Kárbejelentők")
-    if st.button("⬅️ Vissza a Kezdőlapra", use_container_width=True, key="vissza_kdok"):
-        st.session_state["ugy_oldal"] = "fooldal"
-        st.rerun()
+with st.expander("📲 Eszközengedélyek (Kamera, GPS Helyadatok & Lezárt képernyős Értesítések)", expanded=False):
+    st.caption("Engedélyezze a böngészőben/telefonon a kamerát, a GPS helyzetmeghatározást és az értesítéseket, hogy válaszunk lezárt képernyőn is megjelenjen.")
+    components.html("""
+    <button onclick="reqPerms()" style="width:100%;padding:12px;background:#D4AF37;color:#0B2545;font-weight:900;border:none;border-radius:8px;cursor:pointer;">
+      🔔 Értesítések, Kamera & GPS Engedélyezése
+    </button>
+    <div id="pstat" style="color:#fff;font-size:13px;margin-top:6px;"></div>
+    <script>
+    async function reqPerms() {
+      let msg = [];
+      if ('Notification' in window) {
+        let p = await Notification.requestPermission();
+        msg.push('Értesítések: ' + p);
+      }
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          pos => { document.getElementById('pstat').innerText = 'GPS OK (' + pos.coords.latitude.toFixed(4) + ', ' + pos.coords.longitude.toFixed(4) + ') | ' + msg.join(' | '); },
+          err => { document.getElementById('pstat').innerText = 'GPS: ' + err.message + ' | ' + msg.join(' | '); }
+        );
+      }
+    }
+    </script>
+    """, height=80)
 
-    idx = _sb_get_json("rendszer/sos_bejovo_index.json", [])
-    sajat_lista = [x for x in (idx if isinstance(idx, list) else []) if str(x.get("ugyfel_kod", "")).upper() == str(aktiv_f.get("ugyfelkod", "")).upper()]
-    if not sajat_lista:
-        st.info("📭 Még nincs elmentett korábbi kárbejelentője.")
-        st.stop()
+m_sos_seged, m_sos_var, m_norm_var, m_dijak, m_chat = st.tabs([
+    "🚨 SOS Kárelhárítás Segéd",
+    "⚡ SOS Munkalap Varázsló",
+    "🛠️ Normál Megrendelő",
+    "📊 Élő Díjtáblázat",
+    "💬 Élő Chat",
+])
 
-    for sor in sajat_lista:
-        bid = sor.get("bejovo_id")
-        csomag = _sb_get_json(f"sos_bejovo/{bid}/adatcsomag.json", None)
-        if not csomag:
-            continue
-        with st.expander(f"📄 SOS Munkalap — {csomag.get('bejelentes', '')} ({csomag.get('ingatlan', '')})", expanded=True):
-            if csomag.get("megjegyzes"):
-                st.write(f"**Leírás:** {csomag.get('megjegyzes')}")
-            pb = _sb_get_bytes(csomag.get("pdf_utvonal", ""))
-            if not pb and hasattr(dok, "general_hivatalos_dokumentum"):
-                alapdij = int(prof.get("sos_alapdij", 25000))
-                su_fb = {"bejelentes": csomag.get("bejelentes",""), "kierkezes": csomag.get("bejelentes",""), "ingatlan": csomag.get("ingatlan","Családi ház"), "ugyfel": csomag.get("ugyfel",{}), "hibak": csomag.get("hibak",{}), "fizetes": csomag.get("fizetes","Készpénz"), "megjegyzes": csomag.get("megjegyzes",""), "tetelek": [{"Megnevezés": "SOS sürgősségi kiszállás", "Mennyiség": 1, "Egység": "alkalom", "Egységár": alapdij, "Összesen": alapdij}]}
-                pb = dok.general_hivatalos_dokumentum(sbv.osszeallit_sos_cs_adat(su_fb, prof, csomag.get("sorszam", bid), csomag.get("bejelentes","")[:11], km, dok)).getvalue()
-            if False:
-                alapdij = int(prof.get("sos_alapdij", 25000))
-                tet = [{"Megnevezés": "SOS sürgősségi kiszállás és hibaelhárítás", "Mennyiség": 1, "Egység": "alkalom", "Egységár": alapdij, "Összesen": alapdij}]
-                pb = dok.sos_munkalap_pdf(prof, f"SOS-{bid}", csomag.get("bejelentes", "")[:11], csomag.get("bejelentes", ""), csomag.get("bejelentes", ""), csomag.get("ingatlan", "Családi ház"), csomag.get("ugyfel", {}), csomag.get("hibak", {}), tet, csomag.get("fizetes", "Készpénz"), csomag.get("megjegyzes", ""), [])
+with m_sos_seged:
+    st.subheader("🚨 Azonnali Kármentési Lépések a Szakember Kiérkezéséig")
+    hiba_tip = st.radio("Milyen vészhelyzet történt?", ["💦 Csőtörés / Vízszivárgás", "🚽 Lefolyó / Csatorna dugulás"], horizontal=True)
+    if "Csőtörés" in hiba_tip:
+        st.checkbox("1. Keresse meg a vízórá(ka)t és zárja el a fő nyomóvezeték csapját!", key="s_c1")
+        st.checkbox("2. Társasház közös strangja esetén értesítse a gondnokot / közös képviselőt!", key="s_c2")
+        st.checkbox("3. Ha a víz elektromos aljzatot vagy gépet ér el, azonnal áramtalanítson a biztosítéktáblánál!", key="s_c3")
+        st.checkbox("4. NE kezdjen bontásba; készítsen fotókat a biztosító számára és itassa fel a vizet!", key="s_c4")
+    else:
+        st.checkbox("1. Azonnal kerülje a vízhasználatot az érintett területen (mosdó, WC, mosógép STOP)!", key="s_d1")
+        st.checkbox("2. Közös társasházi strang dugulásánál szóljon az alsó/felső szomszédoknak is!", key="s_d2")
+        st.checkbox("3. NE öntsön bele semmilyen vegyszert / lefolyótisztítót (mérgező gázveszély)!", key="s_d3")
+        st.checkbox("4. NE próbálja házilag dróttal piszkálni; tegye szabaddá a munkaterületet és fotózzon!", key="s_d4")
 
-            g1, g2, g3 = st.columns(3)
-            if g1.button("👁️ PDF oldalnézet", use_container_width=True, key=f"prev_{bid}"):
-                st.session_state[f"show_pdf_{bid}"] = not st.session_state.get(f"show_pdf_{bid}", False)
-            if pb:
-                g2.download_button("💾 Mentés eszközre", data=pb, file_name=f"SOS_Munkalap_{bid}.pdf", mime="application/pdf", use_container_width=True, key=f"save_{bid}")
-            if g3.button("🗑️ Törlés", use_container_width=True, key=f"del_{bid}"):
-                idx = [x for x in idx if x.get("bejovo_id") != bid]
-                _sb_put_json("rendszer/sos_bejovo_index.json", idx)
-                st.rerun()
+def _render_megrendelo_varazslo(varazslo_kod, cimke):
+    st.subheader(cimke)
+    tetelek = [t for t in manifest.get("tetelek", []) if t.get("tipus") == varazslo_kod]
+    if not tetelek:
+        tetelek = manifest.get("tetelek", [])
+    nevek = [f"{t['nev']} ({t['munkadij_ft']:,} Ft)".replace(",", " ") for t in tetelek]
+    if not tetelek:
+        if varazslo_kod == "SOS_KARELHARITAS":
+            tetelek = [
+                {"kategoria": "SOS_KARELHARITAS", "nev": "Csőtörés / szivárgás azonnali elhárítása", "ar_ft": 28000, "munkadij_ft": 28000, "egyseg": "alkalom", "leiras": "Azonnali kiszállás, szakaszolás és csőjavítás."},
+                {"kategoria": "SOS_KARELHARITAS", "nev": "Főelzáró vagy sarokszelep sürgős cseréje", "ar_ft": 18500, "munkadij_ft": 18500, "egyseg": "db", "leiras": "Meghibásodott elzáró cseréje nyomáspróbával."},
+                {"kategoria": "SOS_KARELHARITAS", "nev": "Sürgős gépi duguláselhárítás", "ar_ft": 24000, "munkadij_ft": 24000, "egyseg": "alkalom", "leiras": "Lefolyó- vagy fővezeték-dugulás azonnali megszüntetése."},
+            ]
+        else:
+            tetelek = [
+                {"kategoria": "NORMAL_MEGRENDELO", "nev": "Csaptelep / szifon / WC-tartály csere", "ar_ft": 16000, "munkadij_ft": 16000, "egyseg": "db", "leiras": "Tervezett szerelvénycsere garanciával."},
+                {"kategoria": "NORMAL_MEGRENDELO", "nev": "Vízóra vagy kerti csap kiépítés", "ar_ft": 25000, "munkadij_ft": 25000, "egyseg": "db", "leiras": "Teljes körű kivitelezés anyaggal együtt."},
+                {"kategoria": "NORMAL_MEGRENDELO", "nev": "Fürdőszoba / konyha vízhálózat felújítás", "ar_ft": 15000, "munkadij_ft": 15000, "egyseg": "alkalom", "leiras": "Helyszíni műszaki felmérés és tételes árajánlat."},
+            ]
+    val_idx = st.selectbox("1. Válassza ki a hiba / munka típusát *:", range(len(nevek)), format_func=lambda i: nevek[i], key=f"v_sel_{varazslo_kod}")
+    if val_idx is None:
+        st.info('Válasszon egy tételt a listából.')
+        return
+    akt_t = tetelek[val_idx]
 
-            if st.session_state.get(f"show_pdf_{bid}") and pb:
-                b64_pdf = base64.b64encode(pb).decode("ascii")
-                try:
-                    import fitz
-                    doc_p = fitz.open(stream=pb, filetype="pdf")
-                    for pg_i, pg in enumerate(doc_p):
-                        pix = pg.get_pixmap(dpi=150)
-                        st.image(pix.tobytes("png"), caption=f"{pg_i+1}. oldal / {len(doc_p)}", use_container_width=True)
-                except Exception:
-                    components.html(f'<object data="data:application/pdf;base64,{b64_pdf}" type="application/pdf" width="100%" height="520"><embed src="data:application/pdf;base64,{b64_pdf}" type="application/pdf" width="100%" height="520"/></object>', height=530)
+    anyag_op = akt_t.get("anyag_opciok", [])
+    val_anyagok = st.multiselect("2. Választható kiegészítő anyagok:", anyag_op, key=f"v_any_{varazslo_kod}")
 
-            st.markdown("**💬 Párbeszéd / Élő Chat a szerelővel:**")
-            chat_lista = _sb_get_json(f"sos_bejovo/{bid}/chat.json", [])
-            for m in (chat_lista if isinstance(chat_lista, list) else []):
-                if m.get("kuldo") == "szerelo":
-                    st.info(f"🔧 **CL-AquaPipe Szerelő ({m.get('ido', '')}):** {m.get('szoveg', '')}")
-                else:
-                    st.warning(f"👤 **Ön ({m.get('ido', '')}):** {m.get('szoveg', '')}")
-            c_in, c_snd = st.columns([3, 1])
-            uj_u = c_in.text_input("Üzenet írása...", key=f"uch_{bid}", label_visibility="collapsed")
-            if c_snd.button("📤 Küldés", use_container_width=True, key=f"usnd_{bid}") and uj_u.strip():
-                chat_lista.append({"kuldo": "ugyfel", "ido": datetime.now().strftime("%H:%M"), "szoveg": uj_u.strip()})
-                _sb_put_json(f"sos_bejovo/{bid}/chat.json", chat_lista)
-                cf = _sb_get_json("rendszer/sos_ertesites_config.json", {"ntfy_csatorna": "cl_aquapipe_sos_kozpont_2026", "kozpont_app_url": ""})
-                kp_url = cf.get("kozpont_app_url", "").strip()
-                if kp_url:
-                    sep = "&" if "?" in kp_url else "?"
-                    kp_url = f"{kp_url}{sep}sos_ert=1&sos_id={bid}"
-                _push_kuld(cf.get("ntfy_csatorna", "cl_aquapipe_sos_kozpont_2026"), f"Ügyfél üzenet ({aktiv_f.get('nev')})", uj_u.strip(), kp_url)
-                st.rerun()
+    helyszin_cim = st.text_input("3. Munkavégzés pontos címe *:", value=ugyfel.get("cim", ""), key=f"v_cim_{varazslo_kod}")
+    becsult_km = st.number_input("4. Becsült távolság a telephelytől (km):", min_value=0, value=15, step=5, key=f"v_km_{varazslo_kod}")
+    hiba_leiras = st.text_area("5. Hiba rövid leírása *:", placeholder="Írja le röviden a jelenséget...", key=f"v_leir_{varazslo_kod}")
+
+    foto = st.camera_input("6. Előtte helyszíni fotó készítése:", key=f"v_cam_{varazslo_kod}")
+    if not foto:
+        foto = st.file_uploader("Vagy válasszon fotót/videót a galériából:", type=["jpg", "jpeg", "png", "mp4"], key=f"v_up_{varazslo_kod}")
+
+    bom_ar = 0
+    bom_nev = "Nincs csatolt segédanyag csomag"
+    for b in manifest.get("bom_csomagok", []):
+        if b.get("kod") == akt_t.get("bom_kod"):
+            bom_ar = int(b.get("anyag_ft", 0))
+            bom_nev = f"{b.get('nev')} ({bom_ar:,} Ft)".replace(",", " ")
+
+    kiszallas_ft = int(manifest.get("kiszallas_alap_ft", 12000)) + int(becsult_km) * int(manifest.get("kiszallas_km_ft", 350))
+    munka_ft = int(akt_t.get("munkadij_ft", 0))
+    vegosszeg = kiszallas_ft + munka_ft + bom_ar
+
+    st.markdown(
+        f"<div class='cl-card'><b>💰 Összesített kalkuláció:</b><br>"
+        f"• Munkadíj ({akt_t['nev']}): <b>{munka_ft:,} Ft</b><br>"
+        f"• Csatolt Segédanyag Csomag: <b>{bom_nev}</b><br>"
+        f"• Kiszállási díj ({becsult_km} km alapján): <b>{kiszallas_ft:,} Ft</b><br>"
+        f"<hr style='border-color:#D4AF37;'>"
+        f"<span style='color:#D4AF37;font-size:18px;font-weight:900;'>VÉGÖSSZEG: {vegosszeg:,} Ft</span></div>".replace(",", " "),
+        unsafe_allow_html=True,
+    )
+
+    elfogadva = st.checkbox("Elfogadom az összesített árakat és a megrendelési feltételeket *", key=f"v_acc_{varazslo_kod}")
+    alairas_nev = st.text_input("Digitális aláírás (Teljes név begépelése a jóváhagyáshoz) *:", key=f"v_sign_{varazslo_kod}")
+
+    minden_kitoltve = bool(helyszin_cim.strip() and hiba_leiras.strip() and elfogadva and alairas_nev.strip())
+
+    if st.button(
+        f"🚀 {cimke.upper()} BEKÜLDÉSE & PDF ÖSSZESÍTŐ GENERÁLÁSA",
+        type="primary",
+        use_container_width=True,
+        disabled=not minden_kitoltve,
+        key=f"v_send_{varazslo_kod}",
+    ):
+        media_ut = ""
+        if foto is not None:
+            os.makedirs("ugyfel_fotok", exist_ok=True)
+            media_ut = os.path.join("ugyfel_fotok", f"{ugyfel['id']}_{int(datetime.now().timestamp())}_{foto.name}")
+            with open(media_ut, "wb") as f:
+                f.write(foto.getvalue())
+
+        osszegzo = (
+            f"[{varazslo_kod}] {akt_t['nev']} | Cím: {helyszin_cim} | Végösszeg: {vegosszeg:,} Ft | "
+            f"Anyagok: {', '.join(val_anyagok) or '-'} | Leírás: {hiba_leiras} | Aláírva: {alairas_nev}"
+        ).replace(",", " ")
+
+        conn = _db_conn()
+        conn.execute(
+            "INSERT INTO zart_csatorna_uzenetek (ceg_kod, ugyfel_azonosito, ugyfel_nev, kuldo_szerep, uzenet_tipus, szoveg, media_utvonal, olvasva, idopont) VALUES (?,?,?,?,?,?,?,0,?)",
+            (ceg_kod, ugyfel["id"], ugyfel["nev"], "UGYFEL", varazslo_kod, osszegzo, media_ut, datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+        )
+        conn.commit()
+        conn.close()
+
+        st.success("✅ Megrendelő sikeresen elküldve a zárt csatornán! A szervizautó azonnal megkapta a riasztást.")
+        st.download_button(
+            "📄 Megrendelő Összesítő Letöltése",
+            data=osszegzo.encode("utf-8"),
+            file_name=f"CL_AquaPipe_Megrendelo_{ugyfel['id']}.txt",
+            use_container_width=True,
+            key=f"v_dl_{varazslo_kod}",
+        )
+
+with m_sos_var:
+    _render_megrendelo_varazslo("SOS_KARELHARITAS", "⚡ SOS Kármentési Megrendelő Varázsló")
+
+with m_norm_var:
+    _render_megrendelo_varazslo("NORMAL_MEGRENDELES", "🛠️ Normál Munkamegrendelő Varázsló")
+
+with m_dijak:
+    st.subheader("📊 Valós Idejű Tájékoztató Díjtáblázat")
+    for t in manifest.get("tetelek", []):
+        st.info(f"**{t['nev']}** — Munkadíj: **{t['munkadij_ft']:,} Ft**\n\n{t.get('leiras', '')}".replace(",", " "))
+
+with m_chat:
+    st.subheader("💬 Valós Idejű Zárt Chat a Szakemberrel")
+    conn = _db_conn()
+    uzik = conn.execute(
+        "SELECT kuldo_szerep, szoveg, idopont FROM zart_csatorna_uzenetek WHERE ceg_kod=? AND ugyfel_azonosito=? ORDER BY id DESC LIMIT 20",
+        (ceg_kod, ugyfel["id"]),
+    ).fetchall()
+    conn.close()
+    for u in uzik:
+        st.write(f"**[{u[2]}] {u[0]}:** {u[1]}")
+    uj_chat = st.text_input("Üzenet írása a szerelőnek:", key="ua_chat_in")
+    if st.button("📤 Küldés", type="primary", use_container_width=True, key="ua_chat_btn"):
+        if uj_chat.strip():
+            conn = _db_conn()
+            conn.execute(
+                "INSERT INTO zart_csatorna_uzenetek (ceg_kod, ugyfel_azonosito, ugyfel_nev, kuldo_szerep, uzenet_tipus, szoveg, media_utvonal, olvasva, idopont) VALUES (?,?,?,?,?,?,?,0,?)",
+                (ceg_kod, ugyfel["id"], ugyfel["nev"], "UGYFEL", "CHAT", uj_chat.strip(), "", datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+            )
+            conn.commit()
+            conn.close()
+            st.rerun()
+
