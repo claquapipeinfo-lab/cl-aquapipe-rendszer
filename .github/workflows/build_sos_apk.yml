@@ -1,0 +1,77 @@
+name: Build CL-AquaPipe SOS APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+      - name: Generate Custom Logo Icons & Adaptive Launcher XML
+        working-directory: android_projekt/app/src/main
+        run: |
+          pip install pillow
+          python3 -c '
+          import base64, os
+          from PIL import Image
+
+          src_logo = "../../../../logo.png"
+          sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192, "drawable": 192}
+          for m, px in sizes.items():
+              os.makedirs(f"res/{m}", exist_ok=True)
+              if os.path.exists(src_logo):
+                  im = Image.open(src_logo).convert("RGBA").resize((px, px), Image.LANCZOS)
+                  im.save(f"res/{m}/ic_launcher.png", "PNG")
+                  im.save(f"res/{m}/ic_launcher_round.png", "PNG")
+                  im.save(f"res/{m}/ic_launcher_foreground.png", "PNG")
+
+          os.makedirs("res/mipmap-anydpi-v26", exist_ok=True)
+          os.makedirs("res/values", exist_ok=True)
+          ns = base64.b64decode("aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk").decode()
+
+          open("res/values/ic_launcher_background.xml", "w").write("""<?xml version="1.0" encoding="utf-8"?>
+          <resources><color name="ic_launcher_background">#0A192F</color></resources>""")
+
+          adaptive_xml = f"""<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="{ns}">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>"""
+          open("res/mipmap-anydpi-v26/ic_launcher.xml", "w").write(adaptive_xml)
+          open("res/mipmap-anydpi-v26/ic_launcher_round.xml", "w").write(adaptive_xml)
+
+          manifest = f"""<?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="{ns}">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+              <application android:label="CL-AquaPipe SOS" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.NoTitleBar">
+                  <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>"""
+          open("AndroidManifest.xml", "w").write(manifest)
+          '
+      - name: Accept Android Licenses
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+      - name: Build Debug APK
+        working-directory: android_projekt
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CL-AquaPipe_SOS-APK
+          path: android_projekt/app/build/outputs/apk/debug/*.apk
