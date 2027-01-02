@@ -215,6 +215,7 @@ def csomagok_ment(sb, lista: list):
         pass
 
 def csomag_hozzaad_vagy_frissit(sb, uj_csomag: dict):
+    auto_torzs_ugyfel_mentes(uj_csomag)
     lista = csomagok_betolt(sb)
     meglevo_idx = next((i for i, c in enumerate(lista) if c.get("sorszam") == uj_csomag.get("sorszam")), None)
     if meglevo_idx is not None:
@@ -667,3 +668,92 @@ if "biztonsagos_upload" in globals() and "_eredeti_biztonsagos_upload" not in gl
         except Exception:
             pass
         return _eredeti_biztonsagos_upload(sb, utvonal, adat_bytes, mime_tipus)
+
+# --- MULTI-TENANT CSATORNA IZOLACIO START ---
+import hashlib as _hl, json as _js, os as _os_mt
+
+def get_aktiv_cegkod(override_kod=None):
+    if override_kod and str(override_kod).strip():
+        return str(override_kod).strip().upper()
+    for _fn in ["ceg_konfig.json", "vallalkozoi_profil.json"]:
+        if _os_mt.path.exists(_fn):
+            try:
+                _d = _js.loads(open(_fn, encoding="utf-8").read())
+                _c = str(_d.get("ceg_kod", "")).strip().upper()
+                if _c:
+                    return _c
+            except Exception:
+                pass
+    return "CLAQUAPIPE-01"
+
+def get_izolalt_csatorna(override_kod=None):
+    _ck = get_aktiv_cegkod(override_kod)
+    _h = _hl.sha256(f"CL-AQUAPIPE-SECURE-CHANNEL::{_ck}".encode("utf-8")).hexdigest()[:16]
+    return f"{_ck}_{_h}"
+# --- MULTI-TENANT CSATORNA IZOLACIO END ---
+
+
+# --- MODULARIS KIEGESZITES: MUNKAVEGZES HELYE + AUTO UGYFELTORZS MENTES ---
+def munkavegzes_cim_kinyer(u: dict, extra_szoveg: str = "") -> str:
+    if isinstance(u, dict):
+        try:
+            import kiszallas_kozponti as _kk_mc
+            if hasattr(_kk_mc, "cim_osszeallit_6"):
+                c6_mv = str(_kk_mc.cim_osszeallit_6(u, prefix="mv_", csak_terkep=True) or "").strip()
+                if c6_mv:
+                    return c6_mv
+        except Exception:
+            pass
+        mv_irsz = str(u.get("mv_irsz", "")).strip()
+        mv_varos = str(u.get("mv_varos", "")).strip()
+        mv_utca = str(u.get("mv_utca", "")).strip()
+        mv_hsz = str(u.get("mv_hazszam", "")).strip()
+        if mv_irsz or mv_varos or mv_utca:
+            utca_teljes = f"{mv_utca} {mv_hsz}".strip()
+            return f"{mv_irsz} {mv_varos}, {utca_teljes}".strip(", ").strip()
+        if str(u.get("munkavegzes_helye", "")).strip():
+            return str(u.get("munkavegzes_helye", "")).strip()
+    if str(extra_szoveg or "").strip():
+        return str(extra_szoveg).strip()
+    if isinstance(u, dict):
+        try:
+            import kiszallas_kozponti as _kk_mc2
+            if hasattr(_kk_mc2, "cim_osszeallit_6"):
+                return str(_kk_mc2.cim_osszeallit_6(u, prefix="", csak_terkep=True) or "").strip()
+        except Exception:
+            pass
+    return ""
+
+def auto_torzs_ugyfel_mentes(csomag_adat: dict):
+    try:
+        u = csomag_adat.get("ugyfel", {}) if isinstance(csomag_adat.get("ugyfel"), dict) else {}
+        nev = str(u.get("nev") or csomag_adat.get("ugyfel_nev") or "").strip()
+        if not nev or nev == "-":
+            return
+        lakcim = f"{u.get('irsz', '')} {u.get('varos', '')}, {u.get('utca', '')}".strip(", ").strip()
+        if not lakcim:
+            lakcim = str(csomag_adat.get("ugyfel_cim", "")).strip()
+        mv_cim = munkavegzes_cim_kinyer(u, csomag_adat.get("munkavegzes_helye", ""))
+        tel = str(u.get("tel") or csomag_adat.get("ugyfel_tel") or "").strip()
+        email = str(u.get("email") or csomag_adat.get("ugyfel_email") or "").strip()
+        adoszam = str(u.get("adoszam") or csomag_adat.get("ugyfel_adoszam") or "").strip()
+        ingatlan = str(csomag_adat.get("ingatlan") or u.get("ingatlan") or "Családi ház").strip()
+        megj = f"Automatikusan mentve ({csomag_adat.get('dok_tipus', 'Dokumentum')} - {csomag_adat.get('sorszam', '')})"
+        if mv_cim and mv_cim != lakcim:
+            megj += f" | Munkavégzés helye: {mv_cim}"
+        import adatbazis as _ab_auto
+        if hasattr(_ab_auto, "inicializal_db"):
+            _ab_auto.inicializal_db()
+        meglevok_df = _ab_auto.osszes_ugyfel() if hasattr(_ab_auto, "osszes_ugyfel") else None
+        van_mar = False
+        if meglevok_df is not None and hasattr(meglevok_df, "iterrows"):
+            for _, m in meglevok_df.iterrows():
+                if str(m.get("nev", "")).strip().lower() == nev.lower() and (
+                    str(m.get("cim", "")).strip().lower() == lakcim.lower() or (tel and str(m.get("telefon", "")).strip() == tel)
+                ):
+                    van_mar = True
+                    break
+        if not van_mar and hasattr(_ab_auto, "ugyfel_mentes"):
+            _ab_auto.ugyfel_mentes(nev, lakcim, tel, email, adoszam, ingatlan, megj)
+    except Exception:
+        pass
