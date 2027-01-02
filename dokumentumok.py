@@ -398,7 +398,7 @@ def general_fotodokumentacio_pdf(adat: dict, fotok: list, fazis_cim: str = "HELY
     doc = fitz.open()
     sorszam, datum, lab = adat.get("sorszam", ""), adat.get("datum", ""), adat.get("labjegyzet", "")
     page, fn, y = _uj_oldal_fejlec(doc, f"FOTÓDOKUMENTÁCIÓ — {fazis_cim}", sorszam, datum)
-    page.insert_text((36, y), f"Ügyfél: {adat.get('ugyfel_nev', '')}   {chr(124)}   Helyszín: {adat.get('ugyfel_cim', '')}", fontsize=10, fontname=fn, color=KEK)
+    page.insert_text((36, y), f"Ügyfél: {adat.get('ugyfel_nev', '')}   {chr(124)}   Helyszín: {adat.get('munkavegzes_helye') or adat.get('ugyfel_cim', '')}", fontsize=10, fontname=fn, color=KEK)
     y += 20
     for idx, fk in enumerate(fotok):
         if y > 560: page, fn, y = _uj_oldal_fejlec(doc, f"FOTÓDOKUMENTÁCIÓ — {fazis_cim}", sorszam, datum)

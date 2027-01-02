@@ -1,3 +1,5 @@
+import magyar_cim_motor as mcm
+import kiszallas_kozponti as kk
 import os, base64, httpx, streamlit as st
 import streamlit.components.v1 as components
 
@@ -16,10 +18,29 @@ def _get_config(sb):
     return supa_url, supa_key, bucket
 
 def render_vallalkozo_alairas_kezelo(sb):
+    with st.expander("⚖️ Adózási (ÁFA) & Szakmai adatok", expanded=False):
+        import sqlite3
+        conn = sqlite3.connect("cl_aquapipe.db")
+        conn.execute("CREATE TABLE IF NOT EXISTS beallitasok (kulcs TEXT PRIMARY KEY, ertek TEXT)")
+        b_akt = dict(conn.execute("SELECT kulcs, ertek FROM beallitasok").fetchall())
+        afa_opciok = ["27% ÁFA", "Alanyi adómentes (AAM)", "Fordított adózás (ÁFA tv. 142. §)"]
+        akt_afa = b_akt.get("afa_mod", "27% ÁFA")
+        val_afa = st.selectbox("Adózási státusz (PDF-ekhez):", afa_opciok, index=afa_opciok.index(akt_afa) if akt_afa in afa_opciok else 0, key="prof_afa_mod")
+        mkik_sz = st.text_input("MKIK / Építőipari nyilv. szám:", value=b_akt.get("mkik_szam", ""), key="prof_mkik")
+        gaz_sz = st.text_input("Gázszerelői nyilv. szám:", value=b_akt.get("gazszerelo_igazolvany", ""), key="prof_gaz")
+        erv_nap = st.number_input("Ajánlati érvényesség (nap):", min_value=1, max_value=90, value=int(b_akt.get("ajanlat_ervenyesseg_nap", "15") or 15), key="prof_erv_nap")
+        if st.button("💾 Adózási és szakmai adatok mentése", use_container_width=True, key="save_afa_prof"):
+            for k, v in [("afa_mod", val_afa), ("mkik_szam", mkik_sz.strip()), ("gazszerelo_igazolvany", gaz_sz.strip()), ("ajanlat_ervenyesseg_nap", str(erv_nap))]:
+                conn.execute("INSERT OR REPLACE INTO beallitasok (kulcs, ertek) VALUES (?, ?)", (k, v))
+            conn.commit()
+            st.success("✅ Mentve!")
+        conn.close()
+
     st.markdown('---')
     st.subheader('✍ Saját Vállalkozoi Alaírás Kezelése (minden PDF-re rákerül)')
     supa_url, supa_key, bucket = _get_config(sb)
 
+    
     def _szinkron(b_adat):
         for cel in ['vallalkozo_alairas.png', os.path.join('Mobil_Felho_Csomag', 'vallalkozo_alairas.png')]:
             if os.path.isdir(os.path.dirname(cel) or '.'):
@@ -96,21 +117,24 @@ def nav_es_megjegyzes(pu, oldal_idx, kov_idx, rog_callback=None, kihagy_callback
     st.markdown('---')
     mj_kulcs = f'megj_oldal_{oldal_idx}'
     st_kulcs = f'stat_oldal_{oldal_idx}'
-    pu.setdefault('oldal_megj', {})[mj_kulcs] = st.text_area('📝 Megjegyzés ehhez az oldalhoz (opcionális):', value=pu.get('oldal_megj', {}).get(mj_kulcs, ''), height=70, key=f'ta_{mj_kulcs}')
-    pu.setdefault('oldal_stat', {})[st_kulcs] = st.text_area('🏗️ Statikai / Strukturális észrevétel (opcionális):', value=pu.get('oldal_stat', {}).get(st_kulcs, ''), height=70, key=f'ta_{st_kulcs}')
+    pu.setdefault('oldal_megj', {})[mj_kulcs] = st.text_area('Megjegyzés ehhez az oldalhoz (opcionális):', value=pu.get('oldal_megj', {}).get(mj_kulcs, ''), height=70, key=f'ta_{mj_kulcs}')
+    pu.setdefault('oldal_stat', {})[st_kulcs] = st.text_area('Statikai / Strukturális észrevétel (opcionális):', value=pu.get('oldal_stat', {}).get(st_kulcs, ''), height=70, key=f'ta_{st_kulcs}')
+    if isinstance(pu.get('rogzitett_oldalak'), set):
+        pu['rogzitett_oldalak'] = list(pu['rogzitett_oldalak'])
+    rog_l = pu.setdefault('rogzitett_oldalak', [0, 1, 2, 3, 4])
     c1, c2, c3 = st.columns(3)
-    if c1.button('💾 Rögzítés', type='primary', use_container_width=True, key=f'btn_rog_{oldal_idx}'):
-        pu.setdefault('rogzitett_oldalak', set()).add(oldal_idx)
-        if rog_callback: rog_callback()
-        st.success('✅ Az oldal adatai, kijelölt négyzetei és megjegyzései rögzítve az összesítő dokumentumba!')
+    if c1.button('💾 Oldal mentése / Rögzítés', type='primary', use_container_width=True, key=f'btn_rog_{oldal_idx}'):
+        if oldal_idx not in rog_l: rog_l.append(oldal_idx)
+        if rog_callback and rog_callback() is False: return
+        st.success('✅ Az oldal adatai és megjegyzései rögzítve!')
     if kov_idx is not None:
         if c2.button('➡️ Tovább', use_container_width=True, key=f'btn_tov_{oldal_idx}'):
-            pu.setdefault('rogzitett_oldalak', set()).add(oldal_idx)
-            if rog_callback: rog_callback()
+            if oldal_idx not in rog_l: rog_l.append(oldal_idx)
+            if rog_callback and rog_callback() is False: return
             pu['lepes'] = kov_idx
             st.rerun()
         if c3.button('⏭️ Tovább mentés nélkül', use_container_width=True, key=f'btn_kihagy_{oldal_idx}'):
-            pu.setdefault('rogzitett_oldalak', set()).discard(oldal_idx)
+            if oldal_idx in rog_l: rog_l.remove(oldal_idx)
             if kihagy_callback: kihagy_callback()
             pu['lepes'] = kov_idx
             st.rerun()
@@ -161,28 +185,33 @@ def render_elso_negy_oldal(sb, pu):
         u = pu['ugyfel']
         k_pref = f'pu_{val_u}'
         u['nev'] = st.text_input('Megrendelő / Cégnév *:', value=u['nev'], key=f'{k_pref}_nev')
-        ca1, ca2, ca3 = st.columns([1, 1.5, 2.5])
-        uj_irsz = ca1.text_input('Irányítószám:', value=u['irsz'], max_chars=4, key=f'{k_pref}_irsz')
-        if uj_irsz != u['irsz']:
-            u['irsz'] = uj_irsz
-            v = irsz_mod.varos_keres(uj_irsz)
-            if v: u['varos'] = v
-        u['varos'] = ca2.text_input('Város:', value=u['varos'], key=f'{k_pref}_varos')
-        u['utca'] = ca3.text_input('Utca, házszám:', value=u['utca'], key=f'{k_pref}_utca')
-        cb1, cb2, cb3 = st.columns(3)
-        u['tel'] = cb1.text_input('Telefonszám:', value=u['tel'], key=f'{k_pref}_tel')
-        u['email'] = cb2.text_input('E-mail cím:', value=u['email'], key=f'{k_pref}_email')
-        u['adoszam'] = cb3.text_input('Adószám (opcionális):', value=u['adoszam'], key=f'{k_pref}_ado')
+        cb1, cb2, cb3, cb4 = st.columns([1.5, 1.2, 1.5, 1.2])
+        u["kapcsolattarto"] = cb1.text_input("Kapcsolattartó neve:", value=u.get("kapcsolattarto", ""), key=f"{k_pref}_kapcs")
+        u["tel"] = cb2.text_input("Telefonszám:", value=u.get("tel", ""), key=f"{k_pref}_tel")
+        u["email"] = cb3.text_input("E-mail cím:", value=u.get("email", ""), key=f"{k_pref}_email")
+        u["adoszam"] = cb4.text_input("Adószám (opcionális):", value=u.get("adoszam", ""), key=f"{k_pref}_ado")
+        _mv_kinyert = kk.munkavegzes_helyszine_mezok(u, "varazslo_bovites_190")
+        if _mv_kinyert:
+            pu['munkavegzes_helye'] = _mv_kinyert
+            u['munkavegzes_helye'] = _mv_kinyert
         with st.expander('📋 Kiegészítő Fejléc & Helyszíni adatok (opcionális)', expanded=True):
-            pu['ajanlat_targy'] = st.text_input('Ajánlat tárgya / Műszaki összefoglaló:', value=pu.get('ajanlat_targy', ''), placeholder='pl. Fő szennyvíz-ejtővezeték (DN140 Eternit) alsó szakaszának kiváltása rozsdamentes acélszerkezetre')
+            pu['ajanlat_targy'] = st.text_input('Ajánlat tárgya / Műszaki összefoglaló:', value=pu.get('ajanlat_targy', ''), placeholder='pl. Fő szennyvíz-ejtővezeték (DN140 Eternit) alsó szakaszának kiváltása')
             kh1, kh2, kh3 = st.columns(3)
             pu['kepviselo'] = kh1.text_input('Megrendelő képviselője:', value=pu.get('kepviselo', ''))
             pu['szemle_datum'] = kh2.text_input('Helyszíni szemle dátuma:', value=pu.get('szemle_datum', datetime.now().strftime('%Y.%m.%d.')))
-            pu['munkavegzes_helye'] = kh3.text_input('Munkavégzés pontos helye:', value=pu.get('munkavegzes_helye', ''))
+            _mv_ex = kh3.text_input('Munkavégzés pontos helye (ha eltér):', value=pu.get('munkavegzes_helye', ''))
+            if _mv_ex.strip():
+                pu['munkavegzes_helye'] = _mv_ex.strip()
+                u['munkavegzes_helye'] = _mv_ex.strip()
             pu['ervenyesseg'] = ao.szerkesztheto_valaszto('Ajánlat érvényessége:', 'ervenyesseg', pu.get('ervenyesseg', '15 nap'), 'pu_erv')
         def _ell0():
-            if not u['nev'].strip(): st.error('⚠️ A Megrendelő neve kötelező!')
-        nav_es_megjegyzes(pu, 0, 1 if u['nev'].strip() else None, rog_callback=_ell0)
+            if not u['nev'].strip():
+                st.error('⚠️ A Megrendelő neve kötelező!')
+                return False
+            if hasattr(km, 'auto_torzs_ugyfel_mentes_teljes'):
+                km.auto_torzs_ugyfel_mentes_teljes(u, pu.get('dok_tipus', 'Új Projekt'))
+            return True
+        nav_es_megjegyzes(pu, 0, 1, rog_callback=_ell0)
         return True
     return False
 
@@ -253,40 +282,68 @@ def render_harmadik_negyedik_otodik(pu):
             nf1, nf2 = st.columns([4, 1])
             uj_fz = nf1.text_input('Új fázis megnevezése:', key='uj_fz_inp', placeholder='pl. III. FÁZIS – Utólagos nyomáspróba és átadás')
             if nf2.button('Mentés', key='uj_fz_btn'): ao.opcio_hozzaadasa('fazis_sablonok', uj_fz); st.rerun()
-        forras = st.radio('Tétel hozzáadása:', ['TERC / Anyagadatbázis kereső', 'Online cikkszám / webáruház import', 'Egyedi kézi tétel'], horizontal=True, key='tet_forras')
-        if forras == 'TERC / Anyagadatbázis kereső':
-            ker = st.text_input('Keresés (TERC norma vagy anyag megnevezése):', key='terc_ker')
-            if ker:
-                tal = km.online_terc_kereses(ker) + km.online_anyag_kereses(ker)
-                for i, r in enumerate(tal[:20]):
-                    ca, cb, cc = st.columns([4, 1.5, 1])
-                    cim_r = r.get('cim', '')
-                    egys_r = r.get('egyseg', 'db')
-                    ar_r = int(km.szam_tisztit(r.get('ar', 0)))
-                    ca.write(f'**{cim_r}** ({egys_r})')
-                    cb.write(f'{ar_r:,} Ft'.replace(',', ' '))
-                    if cc.button('➕ Hozzáad', key=f'ta_{i}'):
-                        tip_r = 'Munkadíj' if 'TERC' in r.get('leiras', '') or cim_r.startswith('[') else 'Anyag'
-                        pu['tetelek'].append({'Fázis': akt_fazis, 'Típus': tip_r, 'Megnevezés': cim_r, 'Mennyiség': 1.0, 'Egység': egys_r, 'Egységár': ar_r, 'Összesen': ar_r}); st.rerun()
-        elif forras == 'Online cikkszám / webáruház import':
-            oc1, oc2 = st.columns([3, 1])
-            url_vagy_kod = oc1.text_input('Termék URL vagy cikkszám:', key='onl_inp')
-            if oc2.button('🔍 Lekérés', key='onl_btn') and url_vagy_kod:
-                import urllib.request
+        import arazas_motor as am
+        import importlib as _il_tp, terkep_es_penzugy as tp; exec(open("terkep_es_penzugy.py",encoding="utf-8").read(), tp.__dict__)
+        forras = st.radio('Tétel betöltése a Központi Árazásból:', ['📦 Nagykereskedelmi Anyagok (Árréssel)', '🛠️ Saját Munkadíjak & Rezsióradíj', '🚚 Automatikus Kiszállás (Km)', '✍️ Egyedi kézi tétel'], horizontal=True, key='tet_forras')
+        if forras == '📦 Nagykereskedelmi Anyagok (Árréssel)':
+            ker = st.text_input('Anyag keresése név vagy cikkszám alapján:', key='kozponti_anyag_ker')
+            tal = am.varazslo_anyagok_lekerdez(ker)
+            if not tal:
+                st.info('Nincs találat. Tölts fel nagykereskedelmi Excel/PDF árlistát a Központi Árazás menüben!')
+            else:
+                op = [f"{x['nev']} [{x['cikkszam']}] — {int(x['eladasi_netto_ar']):,} Ft / {x['egyseg']}".replace(',', ' ') for x in tal]
+                _rk_m = {}
                 try:
-                    if url_vagy_kod.startswith('http'):
-                        req = urllib.request.Request(url_vagy_kod, headers={'User-Agent': 'Mozilla/5.0'})
-                        html = urllib.request.urlopen(req, timeout=6).read().decode('utf-8', errors='ignore')
-                        m_t = re.search(r'<title[^>]*>(.*?)</title>', html, re.I | re.S)
-                        cim_t = re.sub(r'\s+', ' ', m_t.group(1)).strip()[:90] if m_t else url_vagy_kod
-                        m_p = re.search(r'(\d[\d\s\.]{2,9})\s*(?:Ft|HUF)', html, re.I)
-                        ar_t = int(re.sub(r'\D', '', m_p.group(1))) if m_p else 0
-                    else:
-                        cim_t, ar_t = f'Online cikkszám: {url_vagy_kod}', 0
-                    pu['tetelek'].append({'Fázis': akt_fazis, 'Típus': 'Online anyag', 'Megnevezés': cim_t, 'Mennyiség': 1.0, 'Egység': 'db', 'Egységár': ar_t, 'Összesen': ar_t}); st.rerun()
-                except Exception as ex:
-                    st.warning(f'Nem érhető el közvetlenül ({ex}) – rögzítve kézi szerkesztésre.')
-                    pu['tetelek'].append({'Fázis': akt_fazis, 'Típus': 'Online anyag', 'Megnevezés': url_vagy_kod, 'Mennyiség': 1.0, 'Egység': 'db', 'Egységár': 0, 'Összesen': 0}); st.rerun()
+                    import sqlite3 as _sq
+                    _rkp = os.path.join('Helyi_Adatbazis', 'epuletgepeszet_raktar.db')
+                    if os.path.exists(_rkp):
+                        _c = _sq.connect(_rkp)
+                        _rk_m = {str(r[0]).lower(): float(r[1] or 0) for r in _c.execute('SELECT megnevezes, SUM(keszlet) FROM raktar_tetelek GROUP BY megnevezes').fetchall()}
+                        _c.close()
+                except Exception:
+                    pass
+                def _rk_j(s_txt):
+                    nv = s_txt.split(' — ', 1)[0].strip().lower()
+                    db = _rk_m.get(nv, 0)
+                    return f'{s_txt}  [✅ Raktár: {int(db) if db.is_integer() else db}]' if db != 0 else f'{s_txt}  [⚠️ Raktár: 0]'
+                val_a_m = st.selectbox('Válassz anyagot (a nettó beszerzési ár rejtve marad):', [_rk_j(x) for x in op], key='sel_kozponti_anyag')
+                val_a = val_a_m.split('  [', 1)[0]
+                c_m1, c_m2 = st.columns([1, 2])
+                menny_a = c_m1.number_input('Mennyiség:', min_value=0.1, value=1.0, step=0.5, key='menny_kozponti_anyag')
+                if c_m2.button('➕ Anyag beemelése a tételsorba', type='primary', key='btn_add_kozponti_anyag'):
+                    kiv = tal[op.index(val_a)]
+                    ear = int(kiv['eladasi_netto_ar'])
+                    pu['tetelek'].append({'Fázis': akt_fazis, 'Típus': 'Anyag', 'Megnevezés': kiv['nev'], 'Mennyiség': menny_a, 'Egység': kiv['egyseg'], 'Egységár': ear, 'Összesen': int(round(menny_a * ear))})
+                    st.rerun()
+        elif forras == '🛠️ Saját Munkadíjak & Rezsióradíj':
+            md_lista = am.varazslo_munkadijak_lekerdez(sos_mod=False)
+            if not md_lista:
+                st.info('Még nincs rögzített saját munkadíj a Központi Díjszabásban.')
+            else:
+                op_m = [f"[{x['kategoria']}] {x['nev']} — {int(x['egysegar']):,} Ft / {x['egyseg']}".replace(',', ' ') for x in md_lista]
+                val_m = st.selectbox('Válassz saját eljárást vagy rezsióradíjat:', op_m, key='sel_kozponti_md')
+                cm1, cm2 = st.columns([1, 2])
+                menny_m = cm1.number_input('Mennyiség / Óraszám:', min_value=0.1, value=1.0, step=0.5, key='menny_kozponti_md')
+                if cm2.button('➕ Munkadíj / Rezsióradíj beemelése', type='primary', key='btn_add_kozponti_md'):
+                    kiv = md_lista[op_m.index(val_m)]
+                    ear = int(kiv['egysegar'])
+                    pu['tetelek'].append({'Fázis': akt_fazis, 'Típus': 'Munkadíj', 'Megnevezés': kiv['nev'], 'Mennyiség': menny_m, 'Egység': kiv['egyseg'], 'Egységár': ear, 'Összesen': int(round(menny_m * ear))})
+                    st.rerun()
+        elif forras == '🚚 Automatikus Kiszállás (Km)':
+            u = pu.get('ugyfel', {})
+            cel = pu.get('munkavegzes_helye', '').strip() or f"{u.get('irsz','')} {u.get('varos','')}, {u.get('utca','')}".strip(', ')
+            st.caption(f'Célállomás: **{cel or "Nincs megadva ügyfélcím"}** (Kiindulás: vállalkozói székhely)')
+            ck1, ck2 = st.columns([1, 2])
+            kezi_km = ck1.number_input('Kézi km felülírás (0 = automatikus):', min_value=0.0, value=0.0, step=1.0, key='kezi_km_inp')
+            if ck2.button('🚚 Kiszállási díj kiszámítása és beszúrása', type='primary', key='btn_calc_kiszallas'):
+                res = tp.szekhely_kiszallas_kalkulacio(cel, sos_mod=False, manualis_km=kezi_km if kezi_km > 0 else None)
+                if res.get('sikeres'):
+                    dij = int(res['osszeg_netto'])
+                    megn_k = f"Kiszállási díj ({res['szekhely']} -> {cel}, {res['egyszeri_km']} km)"
+                    pu['tetelek'].append({'Fázis': akt_fazis, 'Típus': 'Kiszállás', 'Megnevezés': megn_k, 'Mennyiség': 1.0, 'Egység': 'alkalom', 'Egységár': dij, 'Összesen': dij})
+                    st.rerun()
+                else:
+                    st.error(f"⚠️ {res.get('hiba', 'Nem sikerült a távolságszámítás.')}")
         else:
             kt1, kt2, kt3, kt4, kt5 = st.columns([1.2, 3.5, 1, 1, 1.3])
             tip = kt1.selectbox('Típus', ['Anyag', 'Munkadíj', 'Gyártás', 'Hulladékkezelés', 'Kiszállás'], key='kt_tip')
@@ -331,6 +388,48 @@ def render_harmadik_negyedik_otodik(pu):
         nav_es_megjegyzes(pu, 4, 5, kihagy_callback=lambda: pu['fotok_elotte'].clear())
         return True
     return False
+
+
+def _afa_es_jogi_blokk(dok_tipus: str, veg_netto: int) -> tuple:
+    import sqlite3
+    beall = {"afa_mod": "27% ÁFA", "mkik_szam": "", "gazszerelo_igazolvany": "", "ajanlat_ervenyesseg_nap": "15"}
+    try:
+        conn = sqlite3.connect("cl_aquapipe.db")
+        conn.execute("CREATE TABLE IF NOT EXISTS beallitasok (kulcs TEXT PRIMARY KEY, ertek TEXT)")
+        for k, v in conn.execute("SELECT kulcs, ertek FROM beallitasok").fetchall():
+            beall[k] = v
+        conn.close()
+    except Exception:
+        pass
+
+    afa_mod = beall.get("afa_mod", "27% ÁFA")
+    if afa_mod == "27% ÁFA":
+        afa_ert = round(veg_netto * 0.27)
+        brutto = veg_netto + afa_ert
+        penz_txt = f"Nettó végösszeg: {veg_netto:,} Ft | 27% ÁFA: {afa_ert:,} Ft | Bruttó fizetendő: {brutto:,} Ft".replace(",", " ")
+    elif afa_mod == "Fordított adózás (ÁFA tv. 142. §)":
+        penz_txt = f"Nettó végösszeg: {veg_netto:,} Ft | Adózás: Fordított adózás (ÁFA tv. 142. § alapján az ÁFA-t a megrendelő fizeti meg)".replace(",", " ")
+    else:
+        penz_txt = f"Végösszeg: {veg_netto:,} Ft (Alanyi adómentes - AAM, ÁFA-t nem tartalmaz)".replace(",", " ")
+
+    dt = dok_tipus.lower()
+    jogi = [penz_txt]
+    if beall.get("mkik_szam"):
+        jogi.append(f"Kamarai / Építőipari nyilvántartási szám: {beall['mkik_szam']}")
+    if beall.get("gazszerelo_igazolvany"):
+        jogi.append(f"Gázszerelői igazolvány / nyilv. szám: {beall['gazszerelo_igazolvany']}")
+
+    if "ajánlat" in dt or "ajanlat" in dt:
+        nap = beall.get("ajanlat_ervenyesseg_nap", "15")
+        jogi.append(f"AJÁNLATI KÖTÖTTSÉG: Jelen árajánlat a kiállítástól számított {nap} naptári napig érvényes. Nagykereskedelmi alapanyagárak 5%-ot meghaladó változása esetén a vállalkozó jogosult az anyagárak korrigálására.")
+    elif "sos" in dt or "hibaelhárít" in dt or "munkalap" in dt:
+        jogi.append("HIBAELHÁRÍTÁSI ZÁRADÉK: Bontással járó hibaelhárítás esetén a falazat, aljzatbeton és hideg-/melegburkolat helyreállítását a jelen munkalap nem tartalmazza, kivéve ha az tételesen külön rögzítésre került.")
+    elif "szerződés" in dt or "megrendelő" in dt:
+        jogi.append("JÓTÁLLÁS ÉS SZAVATOSSÁG: A kivitelező a beépített anyagokra és elvégzett szakmunkára a hatályos Ptk. és a 181/2003. (XII. 29.) Korm. rendelet előírásai szerinti jótállást vállal.")
+    elif "átadás" in dt or "teljesítés" in dt:
+        jogi.append("ÁTADÁS-ÁTVÉTELI NYILATKOZAT: A Megrendelő igazolja, hogy a kivitelező a munkát szerződésszerűen, mennyiségi és minőségi kifogás nélkül elvégezte és átadta.")
+
+    return "\n".join(jogi), afa_mod
 
 def osszeallit_cs_adat(pu, u, prof_snap, ssz_elo, ma_str, veg):
     rog = pu.get('rogzitett_oldalak', {0, 1, 2, 3, 4})
@@ -395,12 +494,12 @@ def osszeallit_cs_adat(pu, u, prof_snap, ssz_elo, ma_str, veg):
         'ajanlat_targy': pu.get('ajanlat_targy', ''),
         'kepviselo': pu.get('kepviselo', ''),
         'szemle_datum': pu.get('szemle_datum', ''),
-        'munkavegzes_helye': pu.get('munkavegzes_helye', ''),
+        'munkavegzes_helye': km.munkavegzes_cim_kinyer(u, pu.get('munkavegzes_helye', '')),
         'ervenyesseg': pu.get('ervenyesseg', ''),
         'szakmai_tajekoztato': pu.get('szakmai_tajekoztato', '').strip(),
         'statikai_sorok': pu.get('statikai_sorok', []),
         'szerkezeti_kialakitas': pu.get('szerkezeti_kialakitas', '').strip(),
-        'zaradek_szoveg': zar_szoveg,
+        'zaradek_szoveg': (zar_szoveg + "\n\n" + _afa_es_jogi_blokk(pu.get('dok_tipus',''), veg)[0]).strip(),
         'pipa_lista': pipa_lista,
         'altalanos_megjegyzes': pu.get('megjegyzes', '').strip(),
         'oldal_megjegyzesek': [f"MEGJEGYZÉS ({oldal_nevek.get(oi,'')}): {pu.get('oldal_megj',{}).get(f'megj_oldal_{oi}','').strip()}" for oi in range(5) if pu.get('oldal_megj',{}).get(f'megj_oldal_{oi}','').strip()] + [f"STATIKAI / STRUKTURÁLIS ÉSZREVÉTEL ({oldal_nevek.get(oi,'')}): {pu.get('oldal_stat',{}).get(f'stat_oldal_{oi}','').strip()}" for oi in range(5) if pu.get('oldal_stat',{}).get(f'stat_oldal_{oi}','').strip()],

@@ -192,3 +192,14 @@ def get_izolalt_csatorna(override_kod=None):
     _h = _hl.sha256(f"CL-AQUAPIPE-SECURE-CHANNEL::{_ck}".encode("utf-8")).hexdigest()[:16]
     return f"{_ck}_{_h}"
 # --- MULTI-TENANT CSATORNA IZOLACIO END ---
+
+
+def kozponti_arlista_lekeres():
+    import pandas as pd
+    if 'torzs_arlista_betolt' in globals():
+        adat = torzs_arlista_betolt()
+        if isinstance(adat, pd.DataFrame):
+            return adat
+        if isinstance(adat, list):
+            return pd.DataFrame(adat)
+    return pd.DataFrame()

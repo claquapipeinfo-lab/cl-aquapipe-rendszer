@@ -1,3 +1,5 @@
+import magyar_cim_motor as mcm
+import kiszallas_kozponti as kk
 import json, os, streamlit as st
 FAJL = "sos_opciok.json"
 ALAP_SOS_OPCIOK = {
@@ -70,21 +72,38 @@ def sos_osszes_hiba_cimke():
     op_adat = opciok_betolt()
     return [(e[0], e[1]) for kat in ("hibak_viz", "hibak_dugulas", "hibak_karmentes") for e in op_adat.get(kat, [])]
 def sos_nav_gombok(su, oldal_idx, kov_idx, kihagy_callback=None):
-    if "rogzitett_oldalak" not in su: su["rogzitett_oldalak"] = {0, 1, 2, 3, 4}
     st.markdown("---")
+    mj_k = f"sos_megj_{oldal_idx}"
+    su.setdefault("oldal_megj", {})[mj_k] = st.text_area("Megjegyzés ehhez az oldalhoz (opcionális):", value=su.get("oldal_megj", {}).get(mj_k, ""), height=70, key=f"ta_{mj_k}")
+    if isinstance(su.get("rogzitett_oldalak"), set): su["rogzitett_oldalak"] = list(su["rogzitett_oldalak"])
+    rog_l = su.setdefault("rogzitett_oldalak", [0, 1, 2, 3, 4])
     g1, g2, g3 = st.columns(3)
     if g1.button("💾 Oldal mentése", key=f"sos_ment_{oldal_idx}", use_container_width=True):
-        su["rogzitett_oldalak"].add(oldal_idx)
-        st.toast(f"{oldal_idx + 1}. oldal mentése és rögzítése kész!", icon="✅"); st.success(f"✅ {oldal_idx + 1}. oldal adatai mentve a munkalapba!")
-    if g2.button("➡️ Tovább", key=f"sos_tovabb_{oldal_idx}", type="primary", use_container_width=True):
-        su["rogzitett_oldalak"].add(oldal_idx)
-        if kov_idx is not None: su["lepes"] = kov_idx
-        st.rerun()
-    if g3.button("⏭️ Tovább mentés nélkül", key=f"sos_kihagy_{oldal_idx}", use_container_width=True):
-        su["rogzitett_oldalak"].discard(oldal_idx)
-        if kihagy_callback: kihagy_callback()
-        if kov_idx is not None: su["lepes"] = kov_idx
-        st.rerun()
+        if oldal_idx == 0 and not str(su.get("ugyfel", {}).get("nev", "")).strip():
+            st.error("⚠️ A Bejelentő / Megrendelő neve kötelező!"); return
+        if oldal_idx not in rog_l: rog_l.append(oldal_idx)
+        try:
+            import kozos_motor as _km_s
+            if hasattr(_km_s, "auto_torzs_ugyfel_mentes_teljes") and isinstance(su.get("ugyfel"), dict):
+                _km_s.auto_torzs_ugyfel_mentes_teljes(su["ugyfel"], "SOS Munkalap")
+        except Exception: pass
+        st.success(f"✅ {oldal_idx + 1}. oldal adatai mentve a munkalapba!")
+    if kov_idx is not None:
+        if g2.button("➡️ Tovább", key=f"sos_tovabb_{oldal_idx}", type="primary", use_container_width=True):
+            if oldal_idx == 0 and not str(su.get("ugyfel", {}).get("nev", "")).strip():
+                st.error("⚠️ A Bejelentő / Megrendelő neve kötelező!"); return
+            if oldal_idx not in rog_l: rog_l.append(oldal_idx)
+            try:
+                import kozos_motor as _km_s
+                if hasattr(_km_s, "auto_torzs_ugyfel_mentes_teljes") and isinstance(su.get("ugyfel"), dict):
+                    _km_s.auto_torzs_ugyfel_mentes_teljes(su["ugyfel"], "SOS Munkalap")
+            except Exception: pass
+            su["lepes"] = kov_idx; st.rerun()
+        if g3.button("⏭️ Tovább mentés nélkül", key=f"sos_kihagy_{oldal_idx}", use_container_width=True):
+            if oldal_idx in rog_l: rog_l.remove(oldal_idx)
+            if kihagy_callback: kihagy_callback()
+            su["lepes"] = kov_idx; st.rerun()
+
 def render_sos_lepesek_1_4(su, sb, km):
     if "rogzitett_oldalak" not in su: su["rogzitett_oldalak"] = {0, 1, 2, 3, 4}
     if su["lepes"] == 0:
@@ -101,10 +120,8 @@ def render_sos_lepesek_1_4(su, sb, km):
             su["ugyfel"] = {"nev": kiv.get("nev",""), "irsz": kiv.get("irsz",""), "varos": kiv.get("varos",""), "utca": kiv.get("utca",""), "tel": kiv.get("tel") or kiv.get("telefon",""), "email": kiv.get("email",""), "adoszam": kiv.get("adoszam","")}
         u = su["ugyfel"]
         u["nev"] = st.text_input("Bejelentő / Megrendelő neve *:", value=u.get("nev",""))
-        c1, c2, c3 = st.columns([0.8, 1.2, 2])
-        u["irsz"] = c1.text_input("Irányítószám:", value=u.get("irsz",""))
-        u["varos"] = c2.text_input("Város:", value=u.get("varos",""))
-        u["utca"] = c3.text_input("Utca, házszám:", value=u.get("utca",""))
+        _sos_mv = kk.munkavegzes_helyszine_mezok(u, "sos_bovites_1")
+        if _sos_mv: su["munkavegzes_helye"] = _sos_mv; u["munkavegzes_helye"] = _sos_mv
         c4, c5, c6 = st.columns(3)
         u["tel"] = c4.text_input("Telefonszám:", value=u.get("tel",""))
         u["email"] = c5.text_input("E-mail cím:", value=u.get("email",""))
@@ -123,16 +140,75 @@ def render_sos_lepesek_1_4(su, sb, km):
         return True
     elif su["lepes"] == 2:
         st.subheader("3. Kármentési és Javítási Tételek & Élő Anyagár-kereső")
-        with st.expander("🌐 Élő online anyagár-kereső"):
-            kszo = st.text_input("Keresett anyag vagy szerelvény neve:", key="sos_web_k")
-            if st.button("🔍 Keresés", key="sos_web_btn") and kszo.strip():
-                st.session_state["sos_web_talalatok"] = km.online_anyag_kereses(kszo.strip())
-            for wi, wt in enumerate(st.session_state.get("sos_web_talalatok", [])):
-                wc1, wc2 = st.columns([4, 1])
-                wt_nev = wt.get("nev") or wt.get("cim", "")
-                wc1.write(f"**{wt_nev}** - {wt['ar']} Ft/{wt['egyseg']}")
-                if wc2.button("➕ Hozzáad", key=f"sos_wadd_{wi}"):
-                    su["tetelek"].append({"Megnevezés": wt_nev, "Mennyiség": 1, "Egység": wt["egyseg"], "Egységár": int(wt["ar"]), "Összesen": int(wt["ar"])}); st.rerun()
+        import arazas_motor as am
+        import importlib as _il_tp, terkep_es_penzugy as tp; exec(open("terkep_es_penzugy.py",encoding="utf-8").read(), tp.__dict__)
+        with st.expander("⚙️ Központi SOS Munkadíjak, Anyagok & Kiszállás (Automatikus SOS díjszabás)", expanded=True):
+            s_tab1, s_tab2, s_tab3 = st.tabs(["🛠️ SOS Munkadíjak & Óradíj", "📦 Anyagok (Árréssel)", "🚚 SOS Kiszállás (Km)"])
+            with s_tab1:
+                md_sos = am.varazslo_munkadijak_lekerdez(sos_mod=True)
+                if md_sos:
+                    op_s = [f"[{x['kategoria']}] {x['nev']} — {int(x['egysegar']):,} Ft / {x['egyseg']}".replace(",", " ") for x in md_sos]
+                    val_s = st.selectbox("Válassz SOS eljárást / rezsióradíjat:", op_s, key="sos_md_sel")
+                    sc1, sc2 = st.columns([1, 2])
+                    menny_s = sc1.number_input("Menny. / Óra:", min_value=0.1, value=1.0, step=0.5, key="sos_md_menny")
+                    if sc2.button("➕ SOS Munkadíj hozzáadása", type="primary", key="sos_md_add"):
+                        kiv = md_sos[op_s.index(val_s)]
+                        ear = int(kiv["egysegar"])
+                        su["tetelek"].append({"Megnevezés": kiv["nev"], "Mennyiség": menny_s, "Egység": kiv["egyseg"], "Egységár": ear, "Összesen": int(round(menny_s * ear))}); st.rerun()
+            with s_tab2:
+                ker_s = st.text_input("Anyag keresése:", key="sos_mat_ker")
+                tal_s = am.varazslo_anyagok_lekerdez(ker_s)
+                if tal_s:
+                    op_a = [f"{x['nev']} — {int(x['eladasi_netto_ar']):,} Ft / {x['egyseg']}".replace(",", " ") for x in tal_s]
+                    _rk_map = {}
+                    try:
+                        import sqlite3 as _sq
+                        try:
+                            import raktar_felho_szinkron as _rfs_s
+                            if not os.path.exists(os.path.join('Helyi_Adatbazis', 'epuletgepeszet_raktar.db')):
+                                _rfs_s.raktar_le_felhobol()
+                        except Exception:
+                            pass
+                        _rkp = os.path.join('Helyi_Adatbazis', 'epuletgepeszet_raktar.db')
+                        if os.path.exists(_rkp):
+                            _c = _sq.connect(_rkp)
+                            _rk_map = {str(r[0]).lower(): float(r[1] or 0) for r in _c.execute('SELECT megnevezes, SUM(keszlet) FROM raktar_tetelek GROUP BY megnevezes').fetchall()}
+                            _c.close()
+                    except Exception:
+                        pass
+                    def _rk_jel(sor_txt):
+                        nv = sor_txt.split(' — ', 1)[0].strip().lower()
+                        db = _rk_map.get(nv, 0)
+                        if db > 0:
+                            return f'{sor_txt}  [✅ Raktár: {int(db) if db.is_integer() else db}]'
+                        return f'{sor_txt}  [⚠️ Raktár: 0]'
+                    val_a_megj = st.selectbox("Válassz anyagot:", [_rk_jel(x) for x in op_a], key="sos_mat_sel")
+                    val_a = val_a_megj.split('  [', 1)[0]
+                    ac1, ac2 = st.columns([1, 2])
+                    menny_a = ac1.number_input("Mennyiség:", min_value=0.1, value=1.0, step=0.5, key="sos_mat_menny")
+                    if ac2.button("➕ Anyag hozzáadása", type="primary", key="sos_mat_add"):
+                        kiv = tal_s[op_a.index(val_a)]
+                        ear = int(kiv["eladasi_netto_ar"])
+                        su["tetelek"].append({"Megnevezés": kiv["nev"], "Mennyiség": menny_a, "Egység": kiv["egyseg"], "Egységár": ear, "Összesen": int(round(menny_a * ear))}); st.rerun()
+            with s_tab3: 
+                u = su.get("ugyfel", {}) 
+                cel = (kk.cim_osszeallit_6(u, csak_terkep=True) or su.get("munkavegzes_helye", "").strip() or kk.aktiv_erkezesi_cim() or f"{u.get('irsz','')} {u.get('varos','')}, {u.get('utca','')}".strip(", ")).strip() 
+                sz_akt = float(am.dijszabas_lekerdez().get("sos_szorzo") or 0.0) 
+                st.caption(f"Célállomás: **{cel or 'Nincs megadva ügyfélcím'}** (Kiindulás: székhely | SOS szorzó: **{sz_akt:g}x**)") 
+                sck1, sck2 = st.columns([1, 2]) 
+                sos_kezi_km = sck1.number_input("Kézi km felülírás (0 = automatikus):", min_value=0.0, value=0.0, step=1.0, key="sos_kezi_km_inp") 
+                if sck2.button("SOS Kiszállási díj kiszámítása és hozzáadása", type="primary", key="sos_km_btn"): 
+                    res = tp.szekhely_kiszallas_kalkulacio(cel, sos_mod=True, manualis_km=sos_kezi_km if sos_kezi_km > 0 else None) 
+                    if res.get("sikeres"): 
+                        dij = int(res.get("osszeg_netto", 0)) 
+                        if dij <= 0: 
+                            res0 = tp.szekhely_kiszallas_kalkulacio(cel, sos_mod=False, manualis_km=sos_kezi_km if sos_kezi_km > 0 else None) 
+                            dij = int(res0.get("osszeg_netto", 0)) 
+                        cel_kiir = cel or kk.aktiv_erkezesi_cim() or "Helyszín" 
+                        su["tetelek"].append({"Megnevezés": f"SOS Kiszállási díj ({res['szekhely']} -> {cel_kiir}, {res['egyszeri_km']} km)", "Mennyiség": 1, "Egység": "alkalom", "Egységár": dij, "Összesen": dij}) 
+                        st.rerun() 
+                    else: 
+                        st.error(f"Hiba: {res.get('hiba', 'Sikertelen távolságszámítás')}") 
         for idx, t in enumerate(su["tetelek"]):
             tc1, tc2, tc3, tc4, tc5 = st.columns([3.2, 0.8, 0.8, 1.2, 0.5])
             t["Megnevezés"] = tc1.text_input("Tétel megnevezése", value=t.get("Megnevezés",""), key=f"sm_{idx}")
@@ -142,7 +218,7 @@ def render_sos_lepesek_1_4(su, sb, km):
             t["Mennyiség"] = int(menny) if menny == int(menny) else menny
             t["Egységár"] = int(ear)
             t["Összesen"] = int(round(menny * ear))
-            if tc5.button("🗑️", key=f"sdel_{idx}") and len(su["tetelek"]) > 1:
+            if tc5.button("🗑️", key=f"sdel_{idx}") and len(su["tetelek"]) > 0:
                 su["tetelek"].pop(idx); st.rerun()
         if st.button("➕ Új tétel sor hozzáadása", key="sos_uj_tetel"):
             su["tetelek"].append({"Megnevezés": "Szerelési segédanyag / idom", "Mennyiség": 1, "Egység": "db", "Egységár": 5000, "Összesen": 5000}); st.rerun()
@@ -188,4 +264,4 @@ def osszeallit_sos_cs_adat(su, prof_snap, ssz_elo, ma_str, km, dok):
     eblokk = (chr(10) + chr(10) + "EGYÉB ÜGYFÉL / HELYSZÍNI ADATOK:" + chr(10) + chr(10).join("* " + s for s in eu)) if eu else ""
     mblokk = su.get("megjegyzes", "") if 1 in rog_s else ""
     lab = f"Jelen dokumentum a(z) {su['javito_forras']} sorszámú sztornózott SOS munkalap helyett kiállított hivatalos javító dokumentum." if su.get("javito_forras") else "A dokumentum lakásbiztosítói kárrendezéshez hivatalos igazolásként felhasználható."
-    return {"dok_cim": "SOS Hibaelhárítási & Kármentési Munkalap", "sorszam": ssz_elo, "datum": ma_str, "hivatkozas_fejlec": f"Bejelentés: {su['bejelentes']} | Kiérkezés: {su['kierkezes']} | Ingatlan: {su['ingatlan']}" if 0 in rog_s else "", "labjegyzet": lab, "profil_pillanatkep": prof_snap, "szakma_blokk": km.profil_szoveges_blokk(prof_snap), "ugyfel_nev": u.get("nev",""), "ugyfel_cim": f"{u.get('irsz','')} {u.get('varos','')}, {u.get('utca','')}".strip(", "), "ugyfel_tel": u.get("tel",""), "ugyfel_email": u.get("email",""), "ugyfel_adoszam": u.get("adoszam",""), "fizetes": su.get("fizetes","Készpénz") if 2 in rog_s else "Készpénz", "tetelek": tt, "vegosszeg": f"{veg:,}".replace(","," "), "torzs_szoveg": "ELVÉGZETT SOS BEAVATKOZÁSOK ÉS KÁRMENTÉS:" + chr(10) + hblokk + chr(10) + chr(10) + "HELYSZÍNI MŰSZAKI LEÍRÁS:" + chr(10) + mblokk + eblokk, "ugyfel_alairas": "ugyfel_alairas_akt.png" if (4 in rog_s and os.path.exists("ugyfel_alairas_akt.png")) else "", "vallalkozo_alairas": "vallalkozo_alairas.png" if os.path.exists("vallalkozo_alairas.png") else ""}
+    return {"dok_cim": "SOS Hibaelhárítási & Kármentési Munkalap", "munkavegzes_helye": km.munkavegzes_cim_kinyer(u, su.get("munkavegzes_helye", "")), "sorszam": ssz_elo, "datum": ma_str, "hivatkozas_fejlec": f"Bejelentés: {su['bejelentes']} | Kiérkezés: {su['kierkezes']} | Ingatlan: {su['ingatlan']}" if 0 in rog_s else "", "labjegyzet": lab, "profil_pillanatkep": prof_snap, "szakma_blokk": km.profil_szoveges_blokk(prof_snap), "ugyfel_nev": u.get("nev",""), "ugyfel_cim": f"{u.get('irsz','')} {u.get('varos','')}, {u.get('utca','')}".strip(", "), "munkavegzes_helye": km.munkavegzes_cim_kinyer(u, su.get("munkavegzes_helye", "")), "ugyfel_tel": u.get("tel",""), "ugyfel_email": u.get("email",""), "ugyfel_adoszam": u.get("adoszam",""), "fizetes": su.get("fizetes","Készpénz") if 2 in rog_s else "Készpénz", "tetelek": tt, "vegosszeg": f"{veg:,}".replace(","," "), "torzs_szoveg": "ELVÉGZETT SOS BEAVATKOZÁSOK ÉS KÁRMENTÉS:" + chr(10) + hblokk + chr(10) + chr(10) + "HELYSZÍNI MŰSZAKI LEÍRÁS:" + chr(10) + mblokk + eblokk, "ugyfel_alairas": "ugyfel_alairas_akt.png" if (4 in rog_s and os.path.exists("ugyfel_alairas_akt.png")) else "", "vallalkozo_alairas": "vallalkozo_alairas.png" if os.path.exists("vallalkozo_alairas.png") else ""}
